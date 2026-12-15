@@ -210,27 +210,15 @@ class AdminRoutesMixin:
     def _session_secret(self) -> bytes:
         return getattr(self.server, "session_key", self.server.secret_key)
 
-    def _send_login_success(self, user, trust: bool = False) -> None:
+    def _send_login_success(self, user) -> None:
         now = int(time.time())
         lifetime = 7 * 86400
         session = sign_value(f"{user['id']}:{now + lifetime}", self._session_secret())
-        cookies = [self._cookie("hub_session", session, "/", lifetime)]
-        if trust:
-            device = sign_value(
-                f"{user['id']}:{now + TRUST_DEVICE_SECONDS}:{self._account_stamp(user)}",
-                self.server.secret_key,
-            )
-            cookies.append(self._cookie("hub_trusted_device", device, "/api/auth", TRUST_DEVICE_SECONDS))
-        self._send_json(HTTPStatus.OK, {"ok":True, "user":self._safe_user(user)}, {"Set-Cookie":cookies})
-
-    def _trusted_for(self, user, now: int) -> bool:
-        cookie = self._cookies().get("hub_trusted_device")
-        payload = verify_signed_value(cookie.value, self.server.secret_key) if cookie else None
-        parts = payload.split(":") if payload else []
-        return (
-            len(parts) == 3 and parts[0] == str(user["id"]) and parts[1].isdigit()
-            and int(parts[1]) > now and hmac.compare_digest(parts[2], self._account_stamp(user))
-        )
+        cookies = [
+            self._cookie("hub_session", session, "/", lifetime),
+            self._cookie("hub_trusted_device", "", "/api/auth", 0),
+        ]
+        self._send_json(HTTPStatus.OK, {"ok": True, "user": self._safe_user(user)}, {"Set-Cookie": cookies})
 
     def _send_login_code(self, conn, user) -> None:
         smtp_cfg = get_smtp_config(conn)
@@ -290,16 +278,12 @@ class AdminRoutesMixin:
         message = "请发送并输入邮箱验证码" if not code else "验证码错误、已使用或已失效，请重新获取"
         return False, message
 
-    def _verify_login_code(self, conn, user, code: str, trust: bool) -> None:
-        now = int(time.time())
-        if user and not code and self._trusted_for(user, now):
-            self._send_login_success(user)
-            return
+    def _verify_login_code(self, conn, user, code: str) -> None:
         ok, message = self._consume_login_code(conn, user, code)
         if ok:
-            self._send_login_success(user, trust)
+            self._send_login_success(user)
             return
-        self._send_json(HTTPStatus.UNAUTHORIZED, {"ok":False, "message":message})
+        self._send_json(HTTPStatus.UNAUTHORIZED, {"ok": False, "message": message})
 
 
     def handle_admin_get_route(self, conn: sqlite3.Connection, path: str, qs: dict) -> bool:
@@ -645,26 +629,24 @@ class AdminRoutesMixin:
                 row_d["must_change_password"] = 1
             smtp_cfg = get_smtp_config(conn)
             if smtp_cfg.get("enabled") and smtp_cfg.get("host") and valid_email(row_d["email"]):
-                now = int(time.time())
-                if not self._trusted_for(row_d, now):
-                    code = body.get("code")
-                    ok, message = self._consume_login_code(conn, row_d, code.strip() if isinstance(code, str) else "")
-                    if not ok:
-                        self._send_json(HTTPStatus.UNAUTHORIZED, {"ok": False, "message": message})
-                        return True
-                    self._send_login_success(row_d, body.get("trustDevice") is True)
+                code = body.get("code")
+                ok, message = self._consume_login_code(conn, row_d, code.strip() if isinstance(code, str) else "")
+                if not ok:
+                    self._send_json(HTTPStatus.UNAUTHORIZED, {"ok": False, "message": message})
                     return True
             self._send_login_success(row_d)
             return True
 
         if path in ("/api/auth/login-code", "/api/auth/email-login"):
             body = self._read_json()
-            user = self._resolve_login_user(conn, body)
             if path == "/api/auth/login-code":
+                user = self._resolve_login_user(conn, body)
                 self._send_login_code(conn, user)
             else:
+                email_val = body.get("email")
+                user = self._resolve_login_user(conn, {"email": email_val}) if isinstance(email_val, str) and email_val.strip() else None
                 code = body.get("code")
-                self._verify_login_code(conn, user, code.strip() if isinstance(code, str) else "", body.get("trustDevice") is True)
+                self._verify_login_code(conn, user, code.strip() if isinstance(code, str) else "")
             return True
 
         if path == "/api/auth/logout":

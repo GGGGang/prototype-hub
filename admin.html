@@ -253,15 +253,13 @@ input[type=checkbox]{accent-color:var(--color-primary)}
       <template v-if="loginMode==='password'">
         <label class="field">登录账号<input v-model.trim="credentials.username" name="username" autocomplete="username" required></label>
         <label class="field">密码<input v-model="credentials.password" name="password" type="password" autocomplete="current-password" required></label>
-        <label class="field">邮箱验证码<div class="actions"><input v-model.trim="credentials.code" name="code" inputmode="numeric" maxlength="6" placeholder="15天免认证设备或未配邮箱可留空" style="flex:1">
+        <label class="field">邮箱验证码<div class="actions"><input v-model.trim="credentials.code" name="code" inputmode="numeric" maxlength="6" placeholder="请输入 6 位邮箱验证码（未配邮件服务可留空）" style="flex:1">
           <button type="button" :disabled="busy || codeWait>0 || !credentials.username" @click="sendLoginCode">{{ codeWait ? codeWait+' 秒后重发' : '发送验证码' }}</button></div></label>
-        <label class="field checkbox"><input v-model="credentials.trustDevice" type="checkbox"> 15 天内当前设备免邮箱验证</label>
       </template>
       <template v-else>
         <label class="field">邮箱<input v-model.trim="credentials.email" name="email" type="email" autocomplete="email" placeholder="请输入账号绑定的邮箱" required></label>
-        <label class="field">邮箱验证码<div class="actions"><input v-model.trim="credentials.code" name="code" inputmode="numeric" maxlength="6" placeholder="15天免认证设备可留空" style="flex:1">
+        <label class="field">邮箱验证码<div class="actions"><input v-model.trim="credentials.code" name="code" inputmode="numeric" maxlength="6" placeholder="请输入 6 位邮箱验证码" required style="flex:1">
           <button type="button" :disabled="busy || codeWait>0 || !credentials.email" @click="sendLoginCode">{{ codeWait ? codeWait+' 秒后重发' : '发送验证码' }}</button></div></label>
-        <label class="field checkbox"><input v-model="credentials.trustDevice" type="checkbox"> 15 天内当前设备免认证</label>
       </template>
       <button class="primary" :disabled="busy">{{ busy ? '登录中…' : '登录' }}</button>
     </form>
@@ -1026,7 +1024,7 @@ Vue.component('log-table',{
 new Vue({
   el:'#hub',
   data:{
-    ready:false,user:null,busy:false,credentials:{username:'',email:'',password:'',code:'',trustDevice:false},
+    ready:false,user:null,busy:false,credentials:{username:'',email:'',password:'',code:''},
     loginMode:'password',codeWait:0,tab:'versions',settingsTab:'profile',shareMenuOpen:true,mobileNavOpen:false,
     projects:[],projectArchiveTab:'active',userOptions:[],projectId:null,versions:[],versionTagFilter:[],versionLabelFilter:[],versionChangelogFilter:'',presetTags:['里程碑','评审定稿','内测','客户演示'],versionPage:1,versionPageSize:10,
     shares:[],shareProjectId:null,shareRecipientFilter:'',shareVersionFilter:[],sharePage:1,sharePageSize:10,logs:[],logProjectFilter:[],logVersionFilter:[],eventFilter:[],logKeyword:'',logPage:1,logPageSize:20,eventNames:names,
@@ -1301,11 +1299,11 @@ new Vue({
       const timer=setInterval(()=>{if(--this.codeWait<=0)clearInterval(timer);},1000);
     });},
     login(){return this.action(async()=>{
-      const {username,email,password,code,trustDevice}=this.credentials;
+      const {username,email,password,code}=this.credentials;
       this.user=(this.loginMode==='email'
-        ?await this.api('/api/auth/email-login','POST',{email,code,trustDevice})
-        :await this.api('/api/auth/login','POST',{username,password,code,trustDevice})).user;
-      this.credentials.password='';this.credentials.code='';this.credentials.trustDevice=false;
+        ?await this.api('/api/auth/email-login','POST',{email,code})
+        :await this.api('/api/auth/login','POST',{username,password,code})).user;
+      this.credentials.password='';this.credentials.code='';
       const parsed=this.parseRoute();
       this.tab=parsed.tab||'versions';
       this.settingsTab=parsed.settingsTab||'profile';

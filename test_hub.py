@@ -182,7 +182,7 @@ class HubTest(unittest.TestCase):
         self.request(admin, f"/api/projects/{pid}", "DELETE")
         self.assertEqual(self.request(admin, "/api/projects")[0]["items"], [])
 
-    def test_email_login_and_trusted_device(self):
+    def test_email_and_password_login_require_code(self):
         admin, device, other = (self.client() for _ in range(3))
         self.request(admin, "/api/auth/login", "POST", {"username":"admin","password":"test-admin-password"})
         self.request(admin, "/api/settings/smtp", "PUT", {"enabled":True,"host":"smtp.example.test"})
@@ -190,34 +190,35 @@ class HubTest(unittest.TestCase):
             "username":"email-tester","password":"member-password","email":"member@example.test","is_active":True,
         })
         login = "/api/auth/email-login"
-        # 1. 邮箱验证码登录：仅传 email，无需 username
-        credentials = {"email":"member@example.test","trustDevice":True}
-        self.request(device, login, "POST", credentials, status=401)
-        # 2. 非信任设备使用账号密码登录（已启用 SMTP 且绑定邮箱），未带验证码应被拒绝
-        self.request(device, "/api/auth/login", "POST", {"username":"email-tester","password":"member-password"}, status=401)
+        # 1. 邮箱验证码登录：仅支持 email，且未带验证码（即使传 trustDevice）也必须返回 401
+        self.request(device, login, "POST", {"email":"member@example.test","trustDevice":True}, status=401)
+        self.request(device, login, "POST", {"username":"email-tester"}, status=401)
+        # 2. 密码登录（已启用 SMTP 且绑定邮箱），未带验证码必须返回 401
+        self.request(device, "/api/auth/login", "POST", {"username":"email-tester","password":"member-password","trustDevice":True}, status=401)
         with patch.object(server, "send_email_async") as send:
             for _ in range(2):
-                self.request(device, "/api/auth/login-code", "POST", credentials)
+                self.request(device, "/api/auth/login-code", "POST", {"email":"member@example.test"})
             send.assert_called_once()
             _, recipients, _, message = send.call_args.args
             self.assertEqual(recipients, ["member@example.test"])
-        credentials["code"] = re.search(r"[0-9]{6}", message).group()
-        _, headers = self.request(device, login, "POST", credentials)
-        self.assertTrue(any("hub_trusted_device=" in cookie and "Max-Age=1296000" in cookie
-                            for cookie in headers.get_all("Set-Cookie")))
-        self.request(other, login, "POST", credentials, status=401)
+        code1 = re.search(r"[0-9]{6}", message).group()
+        _, headers = self.request(device, login, "POST", {"email":"member@example.test","code":code1})
+        self.assertFalse(any("hub_trusted_device=" in c and "Max-Age=1296000" in c for c in headers.get_all("Set-Cookie")))
+        # 验证码一次性使用，不可重复或跨设备使用
+        self.request(other, login, "POST", {"email":"member@example.test","code":code1}, status=401)
         self.request(device, "/api/auth/logout", "POST")
-        credentials.pop("code")
-        self.request(other, login, "POST", credentials, status=401)
-        # 3. 15 天信任设备期内，邮箱登录与账号密码登录均可免邮箱验证码
-        self.request(device, login, "POST", credentials)
-        self.request(device, "/api/auth/logout", "POST")
-        self.request(device, "/api/auth/login", "POST", {"username":"email-tester","password":"member-password"})
-        # 4. 修改邮箱后，原信任设备免认证失效
-        self.request(device, "/api/auth/email", "PUT", {"email":"replacement@example.test"})
-        self.request(device, "/api/auth/logout", "POST")
-        self.request(device, login, "POST", {"email":"replacement@example.test"}, status=401)
+        # 3. 退出后再次登录仍必须输入新验证码（不存在 15 天免验证绕过）
+        self.request(device, login, "POST", {"email":"member@example.test"}, status=401)
         self.request(device, "/api/auth/login", "POST", {"username":"email-tester","password":"member-password"}, status=401)
+        conn = server.get_db()
+        conn.execute("DELETE FROM login_challenges")
+        conn.commit()
+        conn.close()
+        with patch.object(server, "send_email_async") as send2:
+            self.request(device, "/api/auth/login-code", "POST", {"username":"email-tester"})
+            _, _, _, msg2 = send2.call_args.args
+        code2 = re.search(r"[0-9]{6}", msg2).group()
+        self.request(device, "/api/auth/login", "POST", {"username":"email-tester","password":"member-password","code":code2})
 
     def test_project_members_notify_and_system_logs(self):
         admin, owner_c, member_c, outsider_c = (self.client() for _ in range(4))
