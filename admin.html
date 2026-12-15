@@ -1628,7 +1628,9 @@ new Vue({
         }
         case 'share':{
           if(this.rowId){
+            if(!f.version_id)throw new Error('请选择具体的线上版本（如无可用版本，请先在项目管理中开启线上开关）。');
             await this.api('/api/shares/'+this.rowId,'PUT',{
+              version_id:Number(f.version_id),
               recipient:f.recipient,
               require_passcode:!!f.require_passcode,
               passcode:f.passcode,
