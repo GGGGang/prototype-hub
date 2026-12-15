@@ -760,27 +760,20 @@ input[type=checkbox]{accent-color:var(--color-primary)}
                 <h2>个人账号</h2>
                 <div class="actions">
                   <button type="button" class="text-btn" @click="open('profile',user)">编辑资料</button>
-                  <button type="button" class="text-btn" @click="resetToken">重置发布令牌</button>
                 </div>
               </div>
               <div style="display:grid;gap:12px;font-size:13px;max-width:560px">
                 <div>用户名：<span class="muted">{{ user.display_name || '—' }}</span></div>
                 <div>登录账号：<span class="muted">{{ user.username || '—' }}</span></div>
                 <div>通知邮箱：<span class="muted">{{ user.email || '未填写' }}</span></div>
-                <label class="field" style="margin:4px 0 0">发布令牌
-                  <div class="actions">
-                    <input class="token" readonly :type="showToken?'text':'password'" :value="user.api_token" style="flex:1;margin:0">
-                    <button type="button" class="text-btn" @click="showToken=!showToken">{{ showToken?'隐藏':'显示' }}令牌</button>
-                  </div>
-                </label>
               </div>
 
               <div style="margin-top:24px;padding-top:20px;border-top:1px solid #E5E6EB;max-width:720px;display:grid;gap:14px">
                 <div class="bar" style="margin:0">
-                  <h3 style="margin:0;font-size:15px">AI 集成（MCP Server 与 CLI 工具）</h3>
+                  <h3 style="margin:0;font-size:15px">AI 集成（MCP Server） <span class="muted" style="font-weight:400;font-size:12px">· 已创建 {{ apiTokens.length }} 个 Token</span></h3>
                   <button type="button" class="text-btn" @click="loadTokens">刷新 Token</button>
                 </div>
-                <p class="muted" style="margin:0;font-size:12px">生成个人 API Token 后，可配置到 AI 编辑器（MCP）或本地终端（CLI），实现拉取客户标注、推送新版本与更新分享链接，权限与当前账号一致。</p>
+                <p class="muted" style="margin:0;font-size:12px">生成个人 API Token 后，可配置到 AI 编辑器（MCP）中，实现拉取客户标注、查询版本、推送新版本与更新分享链接，权限与当前账号一致。</p>
 
                 <div class="actions" style="gap:8px">
                   <input v-model="newTokenName" placeholder="Token 名称（如：Cursor MCP / 本机 CLI）" style="flex:1;max-width:280px;margin:0">
@@ -812,18 +805,10 @@ input[type=checkbox]{accent-color:var(--color-primary)}
 
                 <div style="display:grid;gap:6px">
                   <div class="actions" style="justify-content:space-between">
-                    <span style="font-size:13px;font-weight:600">1. MCP Server 配置（支持 Antigravity / Cursor / Claude Desktop）</span>
+                    <span style="font-size:13px;font-weight:600">MCP Server 配置（支持 Antigravity / Cursor / Claude Desktop）</span>
                     <button type="button" class="text-btn" @click="copyText(mcpConfigText,'MCP 配置已复制')">一键复制 MCP 配置</button>
                   </div>
                   <pre style="margin:0;padding:10px 12px;background:#F7F8FA;border:1px solid #E5E6EB;border-radius:6px;font-size:12px;overflow:auto;line-height:1.5">{{ mcpConfigText }}</pre>
-                </div>
-
-                <div style="display:grid;gap:6px">
-                  <div class="actions" style="justify-content:space-between">
-                    <span style="font-size:13px;font-weight:600">2. CLI 快速配置与常用命令</span>
-                    <button type="button" class="text-btn" @click="copyText(cliConfigCmd,'CLI 命令已复制')">一键复制 CLI 命令</button>
-                  </div>
-                  <pre style="margin:0;padding:10px 12px;background:#F7F8FA;border:1px solid #E5E6EB;border-radius:6px;font-size:12px;overflow:auto;line-height:1.5">{{ cliConfigCmd }}</pre>
                 </div>
               </div>
             </template>

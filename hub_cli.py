@@ -115,6 +115,9 @@ class HubClient:
         changelog: str = "",
         set_live: bool = False,
         share_codes: list = None,
+        source: str = "CLI",
+        git_branch: str = "",
+        git_commit: str = "",
     ) -> dict:
         if not (project_slug or "").strip():
             raise ValueError("project_slug 不能为空")
@@ -126,6 +129,9 @@ class HubClient:
             "label": label,
             "changelog": changelog,
             "set_live": bool(set_live),
+            "source": source,
+            "git_branch": git_branch,
+            "git_commit": git_commit,
         }
         res = self._request("POST", "/api/publish", payload)
         ver = res.get("version") or {}

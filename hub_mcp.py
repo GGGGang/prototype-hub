@@ -2,6 +2,7 @@
 """Prototype Hub MCP Server（stdio 模式，零第三方依赖）。"""
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -106,8 +107,22 @@ def handle_tool_call(name: str, args: dict) -> dict:
         )
     if name == "publish_prototype":
         html = args.get("html") or ""
-        if not html and args.get("file_path"):
-            html = Path(args["file_path"]).read_text(encoding="utf-8")
+        fp = args.get("file_path") or ""
+        if not html and fp:
+            html = Path(fp).read_text(encoding="utf-8")
+        git_cwd = str(Path(fp).resolve().parent) if fp else None
+        branch = args.get("git_branch") or ""
+        commit = args.get("git_commit") or ""
+        if not branch:
+            try:
+                branch = subprocess.check_output(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=git_cwd, stderr=subprocess.DEVNULL, text=True).strip()
+            except Exception:
+                branch = ""
+        if not commit:
+            try:
+                commit = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=git_cwd, stderr=subprocess.DEVNULL, text=True).strip()
+            except Exception:
+                commit = ""
         return client.publish_prototype(
             args.get("project_slug", ""),
             html,
@@ -115,6 +130,9 @@ def handle_tool_call(name: str, args: dict) -> dict:
             changelog=args.get("changelog", ""),
             set_live=bool(args.get("set_live", False)),
             share_codes=args.get("share_codes") or [],
+            source="MCP",
+            git_branch=branch,
+            git_commit=commit,
         )
     if name == "update_share_version":
         return client.update_share_version(
