@@ -45,7 +45,6 @@ from .db import (
     record_system_log,
 )
 from .mailer import (
-    notify_project_owner,
     render_email_html,
 )
 
@@ -102,9 +101,23 @@ class AdminRoutesMixin:
         auth = self.headers.get("Authorization", "")
         if auth.startswith("Bearer "):
             token = auth[7:].strip()
-            row = conn.execute("SELECT * FROM users WHERE api_token=? AND is_active=1", (token,)).fetchone()
-            if row:
-                return dict(row)
+            if token:
+                token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+                tok_row = conn.execute(
+                    """SELECT u.*, t.id AS _token_id
+                       FROM api_tokens t JOIN users u ON t.user_id=u.id
+                       WHERE t.token_hash=? AND u.is_active=1""",
+                    (token_hash,),
+                ).fetchone()
+                if tok_row:
+                    conn.execute("UPDATE api_tokens SET last_used_at=? WHERE id=?", (now_str(), tok_row["_token_id"]))
+                    conn.commit()
+                    d = dict(tok_row)
+                    d.pop("_token_id", None)
+                    return d
+                row = conn.execute("SELECT * FROM users WHERE api_token=? AND is_active=1", (token,)).fetchone()
+                if row:
+                    return dict(row)
         # 2. 检查 Cookie Session（使用进程级随机 session_key，服务重启/重新部署即全员失效）
         c = self._cookies()
         if "hub_session" in c:
@@ -591,6 +604,17 @@ class AdminRoutesMixin:
             self._send_json(HTTPStatus.OK, {"ok": True, "items": [dict(r) for r in rows]})
             return True
 
+        if path == "/api/tokens":
+            user = self._require_user(conn)
+            if not user:
+                return True
+            rows = conn.execute(
+                "SELECT id, name, token_prefix, last_used_at, created_at FROM api_tokens WHERE user_id=? ORDER BY id DESC",
+                (user["id"],),
+            ).fetchall()
+            self._send_json(HTTPStatus.OK, {"ok": True, "items": [dict(r) for r in rows]})
+            return True
+
         if path == "/api/settings/system":
             user = self._require_user(conn)
             if not user:
@@ -611,6 +635,20 @@ class AdminRoutesMixin:
                 smtp_cfg["password_set"] = True
                 smtp_cfg["password"] = ""
             self._send_json(HTTPStatus.OK, {"ok": True, "config": smtp_cfg})
+            return True
+        m_tok = re.fullmatch(r"/api/tokens/(\d+)", path)
+        if m_tok:
+            user = self._require_user(conn)
+            if not user:
+                return True
+            tid = int(m_tok.group(1))
+            row = conn.execute("SELECT id FROM api_tokens WHERE id=? AND user_id=?", (tid, user["id"])).fetchone()
+            if not row:
+                self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "message": "Token 不存在"})
+                return True
+            conn.execute("DELETE FROM api_tokens WHERE id=?", (tid,))
+            conn.commit()
+            self._send_json(HTTPStatus.OK, {"ok": True})
             return True
         return False
 
@@ -839,7 +877,6 @@ class AdminRoutesMixin:
                 conn.execute("UPDATE projects SET live_version_id=? WHERE id=?", (vid, proj["id"]))
             record_system_log(conn, user, "VERSION_PUBLISH", proj["id"], proj["name"], label, f"发布版本 {label}（{source}）：{changelog[:80]}", self._client_ip())
             conn.commit()
-            notify_project_owner(conn, proj["id"], user, "发布新版本", f"版本 {label}（{source}）：{changelog}")
             ver_row = conn.execute("SELECT * FROM versions WHERE id=?", (vid,)).fetchone()
             self._send_json(HTTPStatus.OK, {"ok": True, "deduplicated": False, "is_live": bool(set_live), "version": dict(ver_row)})
             return True
@@ -881,7 +918,6 @@ class AdminRoutesMixin:
             state_txt = "设为线上版本" if target_live else "取消线上状态"
             record_system_log(conn, user, "VERSION_LIVE", proj["id"], proj["name"], ver_tag, f"将版本 {ver_tag} {state_txt}", self._client_ip())
             conn.commit()
-            notify_project_owner(conn, proj["id"], user, state_txt, f"将版本 {ver_tag} {state_txt}")
             self._send_json(HTTPStatus.OK, {"ok": True, "is_live": bool(target_live)})
             return True
 
@@ -895,7 +931,14 @@ class AdminRoutesMixin:
             if not project_id or not recipient:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "请选择项目并填写接收人"})
                 return True
-            version_id = int(body["version_id"]) if body.get("version_id") else None
+            if len(recipient) > 100:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "接收人名称不能超过 100 个字符"})
+                return True
+            try:
+                version_id = int(body["version_id"]) if body.get("version_id") else None
+            except (TypeError, ValueError):
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "版本 ID 格式不正确"})
+                return True
             project, _ = self._require_project_access(conn, user, project_id)
             if not project:
                 return True
@@ -916,17 +959,43 @@ class AdminRoutesMixin:
                 return True
             require_passcode = 1 if body.get("require_passcode", True) else 0
             passcode = (body.get("passcode") or "").strip()
-            if require_passcode and not passcode:
-                passcode = "".join(secrets.choice("23456789ABCDEFGHJKLMNPQRSTUVWXYZ") for _ in range(4))
+            if require_passcode:
+                if not passcode:
+                    passcode = "".join(secrets.choice("23456789ABCDEFGHJKLMNPQRSTUVWXYZ") for _ in range(4))
+                elif len(passcode) < 4 or len(passcode) > 32:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "分享码长度需在 4 到 32 个字符之间"})
+                    return True
+            else:
+                passcode = ""
             inject_watermark = 1 if body.get("inject_watermark", True) else 0
             notify_email = 1 if body.get("notify_email", False) else 0
             allow_annotations = 1 if body.get("allow_annotations", True) else 0
-            carry_mode = "none" if body.get("carry_history_mode") == "none" else "all"
-            max_views = max(0, int(body.get("max_views") or 0))
+            raw_carry = body.get("carry_history_mode", "all")
+            if raw_carry not in ("all", "none"):
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "沿用历史版本标注参数仅支持 all 或 none"})
+                return True
+            carry_mode = raw_carry
+            try:
+                max_views = int(body.get("max_views") if body.get("max_views") is not None else 0)
+            except (TypeError, ValueError):
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "最大访问次数必须为整数"})
+                return True
+            if max_views < 0:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "最大访问次数不能为负数"})
+                return True
             expires_hours = body.get("expires_hours")
             expires_at = None
-            if expires_hours is not None and float(expires_hours) > 0:
-                expires_at = (datetime.now() + timedelta(hours=float(expires_hours))).strftime("%Y-%m-%d %H:%M:%S")
+            if expires_hours is not None and str(expires_hours).strip() != "":
+                try:
+                    eh = float(expires_hours)
+                except (TypeError, ValueError):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "有效期小时数格式不正确"})
+                    return True
+                if eh < 0:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "有效期不能为负数"})
+                    return True
+                if eh > 0:
+                    expires_at = (datetime.now() + timedelta(hours=eh)).strftime("%Y-%m-%d %H:%M:%S")
             elif body.get("expires_at"):
                 expires_at = str(body["expires_at"]).strip()
 
@@ -939,7 +1008,6 @@ class AdminRoutesMixin:
             )
             record_system_log(conn, user, "SHARE_CREATE", project_id, project["name"], recipient, f"为接收人「{recipient}」创建分享链接", self._client_ip())
             conn.commit()
-            notify_project_owner(conn, project_id, user, "创建分享链接", f"为接收人「{recipient}」创建了外部分享链接")
             row = conn.execute("SELECT * FROM share_links WHERE id=?", (cur.lastrowid,)).fetchone()
             self._send_json(HTTPStatus.OK, {"ok": True, "item": dict(row)})
             return True
@@ -973,6 +1041,36 @@ class AdminRoutesMixin:
                 self._send_json(HTTPStatus.OK, {"ok": True, "id": cur.lastrowid})
             except sqlite3.IntegrityError:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": f"用户名 {username} 已存在"})
+            return True
+
+        if path == "/api/tokens":
+            user = self._require_user(conn)
+            if not user:
+                return True
+            body = self._read_json()
+            name = (body.get("name") or "").strip() or "CLI/MCP Token"
+            if len(name) > 64:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "Token 名称不能超过 64 个字符"})
+                return True
+            raw_token = "hub_" + secrets.token_urlsafe(24)
+            token_prefix = raw_token[:10] + "..."
+            token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+            cur = conn.execute(
+                "INSERT INTO api_tokens (user_id, name, token_prefix, token_hash, created_at) VALUES (?, ?, ?, ?, ?)",
+                (user["id"], name, token_prefix, token_hash, now_str()),
+            )
+            conn.commit()
+            self._send_json(HTTPStatus.OK, {
+                "ok": True,
+                "token": raw_token,
+                "item": {
+                    "id": cur.lastrowid,
+                    "name": name,
+                    "token_prefix": token_prefix,
+                    "last_used_at": None,
+                    "created_at": now_str(),
+                },
+            })
             return True
 
         if path == "/api/settings/smtp/test":
@@ -1017,6 +1115,20 @@ class AdminRoutesMixin:
             conn.execute("DELETE FROM project_members WHERE user_id=?", (uid,))
             conn.execute("DELETE FROM users WHERE id=?", (uid,))
             record_system_log(conn, user, "USER_DELETE", None, "", target["username"], f"删除账号 {target['display_name']} ({target['username']})", self._client_ip())
+            conn.commit()
+            self._send_json(HTTPStatus.OK, {"ok": True})
+            return True
+        m_tok = re.fullmatch(r"/api/tokens/(\d+)", path)
+        if m_tok:
+            user = self._require_user(conn)
+            if not user:
+                return True
+            tid = int(m_tok.group(1))
+            row = conn.execute("SELECT id FROM api_tokens WHERE id=? AND user_id=?", (tid, user["id"])).fetchone()
+            if not row:
+                self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "message": "Token 不存在"})
+                return True
+            conn.execute("DELETE FROM api_tokens WHERE id=?", (tid,))
             conn.commit()
             self._send_json(HTTPStatus.OK, {"ok": True})
             return True
@@ -1223,7 +1335,6 @@ class AdminRoutesMixin:
             conn.execute("UPDATE versions SET label=?, is_milestone=?, tags=?, changelog=? WHERE id=?", (label, is_milestone, tags_str, changelog, vid))
             record_system_log(conn, user, "VERSION_UPDATE", proj["id"], proj["name"], label, f"编辑版本 {label}：{changelog[:80]}", self._client_ip())
             conn.commit()
-            notify_project_owner(conn, proj["id"], user, "编辑版本", f"版本 {label}：{changelog}")
             self._send_json(HTTPStatus.OK, {"ok": True})
             return True
 
@@ -1248,7 +1359,7 @@ class AdminRoutesMixin:
             edit_keys = {
                 "recipient", "require_passcode", "passcode", "expires_hours",
                 "max_views", "inject_watermark", "notify_email",
-                "allow_annotations", "carry_history_mode",
+                "allow_annotations", "carry_history_mode", "version_id",
             }
             if not any(k in body for k in edit_keys):
                 is_active = 1 if body.get("is_active", share["is_active"]) else 0
@@ -1256,7 +1367,6 @@ class AdminRoutesMixin:
                 state_txt = "恢复分享链接" if is_active else "失效分享链接"
                 record_system_log(conn, user, "SHARE_UPDATE", share["project_id"], proj["name"] if proj else "", share["recipient"], f"{state_txt}（接收人：{share['recipient']}）", self._client_ip())
                 conn.commit()
-                notify_project_owner(conn, share["project_id"], user, state_txt, f"将接收人「{share['recipient']}」的分享链接设为{'生效' if is_active else '失效'}")
                 self._send_json(HTTPStatus.OK, {"ok": True})
                 return True
 
@@ -1264,35 +1374,75 @@ class AdminRoutesMixin:
             if not recipient:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "接收人不能为空"})
                 return True
+            if len(recipient) > 100:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "接收人名称不能超过 100 个字符"})
+                return True
+            target_version_id = share["version_id"]
+            if "version_id" in body and body.get("version_id") is not None:
+                try:
+                    target_version_id = int(body["version_id"])
+                except (TypeError, ValueError):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "版本 ID 格式不正确"})
+                    return True
+                ver_row = conn.execute(
+                    "SELECT id FROM versions WHERE id=? AND project_id=?",
+                    (target_version_id, share["project_id"]),
+                ).fetchone()
+                if not ver_row:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "目标版本不存在或不属于当前项目"})
+                    return True
             req_code = 1 if body.get("require_passcode", share["require_passcode"]) else 0
             raw_passcode = (body.get("passcode") if "passcode" in body else share["passcode"] or "").strip()
-            passcode = (raw_passcode or gen_passcode()) if req_code else ""
-            if len(passcode) > 120:
-                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "分享码长度不能超过 120 个字符"})
+            if req_code:
+                passcode = raw_passcode or gen_passcode()
+                if len(passcode) < 4 or len(passcode) > 32:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "分享码长度需在 4 到 32 个字符之间"})
+                    return True
+            else:
+                passcode = ""
+            try:
+                max_views = int(body.get("max_views") if "max_views" in body and body.get("max_views") is not None else (share["max_views"] or 0))
+            except (TypeError, ValueError):
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "最大访问次数必须为整数"})
                 return True
-            max_views = max(0, int(body.get("max_views", share["max_views"]) or 0))
+            if max_views < 0:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "最大访问次数不能为负数"})
+                return True
             inject_wm = 1 if body.get("inject_watermark", share["inject_watermark"]) else 0
             notify_email = 1 if body.get("notify_email", share["notify_email"]) else 0
             allow_ann = 1 if body.get("allow_annotations", share["allow_annotations"]) else 0
             raw_carry = body.get("carry_history_mode", share["carry_history_mode"])
-            carry_mode = "none" if raw_carry == "none" else "all"
+            if raw_carry not in ("all", "none"):
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "沿用历史版本标注参数仅支持 all 或 none"})
+                return True
+            carry_mode = raw_carry
             expires_at = share["expires_at"] or ""
             if "expires_hours" in body and body.get("expires_hours") != "keep":
                 eh = body.get("expires_hours")
-                expires_at = "" if eh in (None, "", 0, "0") else future_str(int(eh))
+                if eh in (None, "", 0, "0"):
+                    expires_at = ""
+                else:
+                    try:
+                        eh_val = int(eh)
+                    except (TypeError, ValueError):
+                        self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "有效期小时数必须为整数"})
+                        return True
+                    if eh_val < 0:
+                        self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "有效期不能为负数"})
+                        return True
+                    expires_at = future_str(eh_val)
             is_active = 1 if body.get("is_active", share["is_active"]) else 0
 
             conn.execute(
                 """UPDATE share_links
-                   SET recipient=?, passcode=?, require_passcode=?, inject_watermark=?,
+                   SET version_id=?, recipient=?, passcode=?, require_passcode=?, inject_watermark=?,
                        notify_email=?, allow_annotations=?, carry_history_mode=?,
                        is_active=?, max_views=?, expires_at=?
                    WHERE id=?""",
-                (recipient, passcode, req_code, inject_wm, notify_email, allow_ann, carry_mode, is_active, max_views, expires_at, sid),
+                (target_version_id, recipient, passcode, req_code, inject_wm, notify_email, allow_ann, carry_mode, is_active, max_views, expires_at, sid),
             )
             record_system_log(conn, user, "SHARE_UPDATE", share["project_id"], proj["name"] if proj else "", recipient, f"编辑分享链接（接收人：{recipient}）", self._client_ip())
             conn.commit()
-            notify_project_owner(conn, share["project_id"], user, "编辑分享链接", f"更新了接收人「{recipient}」的分享配置")
             updated = dict(conn.execute("SELECT * FROM share_links WHERE id=?", (sid,)).fetchone())
             self._send_json(HTTPStatus.OK, {"ok": True, "item": updated})
             return True
@@ -1421,6 +1571,17 @@ class AdminRoutesMixin:
             self._send_json(HTTPStatus.OK, {"ok": True})
             return True
 
+        if path == "/api/tokens":
+            user = self._require_user(conn)
+            if not user:
+                return True
+            rows = conn.execute(
+                "SELECT id, name, token_prefix, last_used_at, created_at FROM api_tokens WHERE user_id=? ORDER BY id DESC",
+                (user["id"],),
+            ).fetchall()
+            self._send_json(HTTPStatus.OK, {"ok": True, "items": [dict(r) for r in rows]})
+            return True
+
         if path == "/api/settings/system":
             admin = self._require_user(conn, admin_only=True)
             if not admin:
@@ -1486,6 +1647,20 @@ class AdminRoutesMixin:
             conn.execute("DELETE FROM project_members WHERE user_id=?", (uid,))
             conn.execute("DELETE FROM users WHERE id=?", (uid,))
             record_system_log(conn, user, "USER_DELETE", None, "", target["username"], f"删除账号 {target['display_name']} ({target['username']})", self._client_ip())
+            conn.commit()
+            self._send_json(HTTPStatus.OK, {"ok": True})
+            return True
+        m_tok = re.fullmatch(r"/api/tokens/(\d+)", path)
+        if m_tok:
+            user = self._require_user(conn)
+            if not user:
+                return True
+            tid = int(m_tok.group(1))
+            row = conn.execute("SELECT id FROM api_tokens WHERE id=? AND user_id=?", (tid, user["id"])).fetchone()
+            if not row:
+                self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "message": "Token 不存在"})
+                return True
+            conn.execute("DELETE FROM api_tokens WHERE id=?", (tid,))
             conn.commit()
             self._send_json(HTTPStatus.OK, {"ok": True})
             return True
@@ -1604,7 +1779,6 @@ class AdminRoutesMixin:
             ver_tag = ver["label"] or f"r{ver['rev_num']}"
             record_system_log(conn, user, "VERSION_DELETE", proj["id"], proj["name"], ver_tag, f"删除版本 {ver_tag}", self._client_ip())
             conn.commit()
-            notify_project_owner(conn, proj["id"], user, "删除版本", f"删除了版本 {ver_tag}")
             self._send_json(HTTPStatus.OK, {"ok": True})
             return True
 
@@ -1628,7 +1802,6 @@ class AdminRoutesMixin:
             conn.execute("DELETE FROM share_links WHERE id=?", (sid,))
             record_system_log(conn, user, "SHARE_DELETE", share["project_id"], proj["name"] if proj else "", share["recipient"], f"删除分享链接（接收人：{share['recipient']}）", self._client_ip())
             conn.commit()
-            notify_project_owner(conn, share["project_id"], user, "删除分享链接", f"删除了接收人「{share['recipient']}」的分享链接")
             self._send_json(HTTPStatus.OK, {"ok": True})
             return True
 
@@ -1657,6 +1830,20 @@ class AdminRoutesMixin:
             conn.execute("DELETE FROM project_members WHERE user_id=?", (uid,))
             conn.execute("DELETE FROM users WHERE id=?", (uid,))
             record_system_log(conn, user, "USER_DELETE", None, "", target["username"], f"删除账号 {target['display_name']} ({target['username']})", self._client_ip())
+            conn.commit()
+            self._send_json(HTTPStatus.OK, {"ok": True})
+            return True
+        m_tok = re.fullmatch(r"/api/tokens/(\d+)", path)
+        if m_tok:
+            user = self._require_user(conn)
+            if not user:
+                return True
+            tid = int(m_tok.group(1))
+            row = conn.execute("SELECT id FROM api_tokens WHERE id=? AND user_id=?", (tid, user["id"])).fetchone()
+            if not row:
+                self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "message": "Token 不存在"})
+                return True
+            conn.execute("DELETE FROM api_tokens WHERE id=?", (tid,))
             conn.commit()
             self._send_json(HTTPStatus.OK, {"ok": True})
             return True

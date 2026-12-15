@@ -254,15 +254,12 @@ class HubTest(unittest.TestCase):
         self.request(member_c, f"/api/projects/{pid}", "DELETE", status=403)
         self.request(owner_c, f"/api/projects/{pid}", "PUT", {"name":"主改名","slug":"perm-demo","owner_id":member_id}, status=403)
 
-        # 组员发布版本应成功，且邮件通知主负责人
+        # 组员发布版本应成功，且不再发送邮件通知主负责人
         with patch.object(server, "send_email_async") as send:
             ver = self.request(member_c, "/api/publish", "POST", {
                 "projectSlug":"perm-demo", "html":"<html><body>MEMBER_VER</body></html>", "changelog":"组员发布",
             })[0]["version"]
-            send.assert_called_once()
-            _, recipients, subject, _ = send.call_args.args
-            self.assertEqual(recipients, ["owner@example.test"])
-            self.assertIn("权限测试项目", subject)
+            send.assert_not_called()
 
         # 主负责人自己操作不发邮件给自己
         with patch.object(server, "send_email_async") as send:
@@ -444,6 +441,68 @@ class HubTest(unittest.TestCase):
         self.request(admin, f"/api/projects/{pid}/archive", "POST", {"is_archived":True})
         self.request(admin, f"/api/projects/{pid}", "DELETE")
         self.assertFalse(snap_path.exists())
+
+    def test_api_tokens_share_validation_and_cli_client(self):
+        from hub_cli import HubClient
+
+        admin = self.client()
+        self.request(admin, "/api/auth/login", "POST", {"username":"admin","password":"test-admin-password"})
+
+        # 创建普通成员并分配到一个项目，另一个项目不分配
+        u_res = self.request(admin, "/api/users", "POST", {
+            "username":"cli-member", "display_name":"CLI成员", "email":"cli-member@example.test", "password":"Password123!", "role":"member", "is_active":True,
+        })[0]
+        uid = u_res["id"]
+        p1_id = self.request(admin, "/api/projects", "POST", {"name":"CLI可见项目","slug":"cli-visible","owner_id":uid})[0]["id"]
+        p2_id = self.request(admin, "/api/projects", "POST", {"name":"CLI不可见项目","slug":"cli-hidden"})[0]["id"]
+        v1 = self.request(admin, "/api/publish", "POST", {"projectSlug":"cli-visible","html":"<html>V1</html>","changelog":"初始版本","set_live":True})[0]["version"]
+        v2 = self.request(admin, "/api/publish", "POST", {"projectSlug":"cli-hidden","html":"<html>H1</html>","changelog":"初始版本","set_live":True})[0]["version"]
+
+        # 登录普通成员并创建 API Token
+        member = self.client()
+        self.request(member, "/api/auth/login", "POST", {"username":"cli-member","password":"Password123!"})
+        tok_res = self.request(member, "/api/tokens", "POST", {"name":"我的CLI"})[0]
+        raw_token = tok_res["token"]
+        tok_id = tok_res["item"]["id"]
+        self.assertTrue(raw_token.startswith("hub_"))
+        self.assertEqual(len(self.request(member, "/api/tokens")[0]["items"]), 1)
+
+        # 使用 HubClient（Bearer Token）验证数据权限隔离
+        cli = HubClient(base_url=f"http://127.0.0.1:{self.httpd.server_port}", token=raw_token)
+        projs = cli.list_projects()
+        self.assertEqual([p["slug"] for p in projs], ["cli-visible"])
+        with self.assertRaises(RuntimeError):
+            cli.list_versions("cli-hidden")
+
+        # 分享参数严格校验
+        self.request(admin, "/api/shares", "POST", {"project_id":p1_id,"version_id":v1["id"],"recipient":"客户A","max_views":-1}, status=400)
+        self.request(admin, "/api/shares", "POST", {"project_id":p1_id,"version_id":v1["id"],"recipient":"客户A","require_passcode":True,"passcode":"12"}, status=400)
+        self.request(admin, "/api/shares", "POST", {"project_id":p1_id,"version_id":v1["id"],"recipient":"客户A","carry_history_mode":"invalid"}, status=400)
+        self.request(admin, "/api/shares", "POST", {"project_id":p1_id,"version_id":v2["id"],"recipient":"客户A"}, status=400)
+
+        share = self.request(member, "/api/shares", "POST", {"project_id":p1_id,"version_id":v1["id"],"recipient":"客户A","passcode":"1234"})[0]["item"]
+        self.request(admin, f"/api/shares/{share['id']}", "PUT", {"version_id":v2["id"]}, status=400)
+
+        # CLI 推送新版本并顺带更新指定分享链接
+        pub_res = cli.publish_prototype("cli-visible", "<html>V2</html>", label="2.0.0", changelog="CLI推送", set_live=True, share_codes=[share["code"]])
+        new_vid = pub_res["version"]["id"]
+        self.assertEqual(pub_res["updated_shares"][0]["version_id"], new_vid)
+        self.assertEqual(cli.list_shares("cli-visible")[0]["version_id"], new_vid)
+
+        # 吊销 Token 后立即失效
+        self.request(member, f"/api/tokens/{tok_id}", "DELETE")
+        with self.assertRaises(RuntimeError):
+            cli.list_projects()
+
+        # 清理
+        self.request(admin, f"/api/shares/{share['id']}", "PUT", {"is_active":False})
+        self.request(admin, f"/api/versions/{new_vid}/set-live", "POST", {"is_live":False})
+        self.request(admin, f"/api/versions/{v1['id']}/set-live", "POST", {"is_live":False})
+        self.request(admin, f"/api/versions/{v2['id']}/set-live", "POST", {"is_live":False})
+        self.request(admin, f"/api/projects/{p1_id}/archive", "POST", {"is_archived":True})
+        self.request(admin, f"/api/projects/{p2_id}/archive", "POST", {"is_archived":True})
+        self.request(admin, f"/api/projects/{p1_id}", "DELETE")
+        self.request(admin, f"/api/projects/{p2_id}", "DELETE")
 
 
 if __name__ == "__main__":

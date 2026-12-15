@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Prototype Hub MCP Server（stdio 模式，零第三方依赖）。"""
+
+import json
+import sys
+from pathlib import Path
+
+from hub_cli import HubClient
+
+TOOLS = [
+    {
+        "name": "list_projects",
+        "description": "查询当前 Token 有权限的项目列表及线上版本信息",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "include_archived": {"type": "boolean", "description": "是否包含已归档项目", "default": False},
+            },
+        },
+    },
+    {
+        "name": "list_versions",
+        "description": "查询指定项目的版本历史（版本号 rev、语义化标签 label、变更说明、是否线上）。发布新版本前应先调用此工具获取当前最新 label，遵循 SemVer 规则递增（日常小改 +0.0.1、功能迭代 +0.1.0、重大版本 +1.0.0）",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_slug": {"type": "string", "description": "项目 slug"},
+            },
+            "required": ["project_slug"],
+        },
+    },
+    {
+        "name": "list_shares",
+        "description": "查询指定项目的分享链接列表（分享码、接收人、当前绑定版本、状态）",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_slug": {"type": "string", "description": "项目 slug"},
+            },
+            "required": ["project_slug"],
+        },
+    },
+    {
+        "name": "list_annotations",
+        "description": "拉取客户标注内容说明（标注类型、页面位置、文字说明、状态、回复等）",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_slug": {"type": "string", "description": "项目 slug"},
+                "version_id": {"type": "integer", "description": "按版本 ID 过滤（可选）"},
+                "status": {"type": "string", "description": "按状态过滤，如 open / resolved（可选）"},
+            },
+            "required": ["project_slug"],
+        },
+    },
+    {
+        "name": "publish_prototype",
+        "description": "推送单文件 HTML 到指定项目生成新版本，可选设为线上或顺带更新指定分享链接。调用前请先通过 list_versions 获取当前最新版本号，按 SemVer（major.minor.patch）递增生成大于当前版本的 label，并根据本阶段改动自动生成清晰的 changelog。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_slug": {"type": "string", "description": "项目 slug"},
+                "file_path": {"type": "string", "description": "本地单文件 HTML 路径（与 html 二选一）"},
+                "html": {"type": "string", "description": "HTML 源码内容（与 file_path 二选一）"},
+                "label": {"type": "string", "description": "版本标签，如 1.2.0"},
+                "changelog": {"type": "string", "description": "变更说明"},
+                "set_live": {"type": "boolean", "description": "是否设为线上版本", "default": False},
+                "share_codes": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "顺带更新版本的分享码列表（可选）",
+                },
+            },
+            "required": ["project_slug"],
+        },
+    },
+    {
+        "name": "update_share_version",
+        "description": "修改指定分享链接绑定的版本（支持按分享码或分享 ID）",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "share_code": {"type": "string", "description": "分享码"},
+                "share_id": {"type": "integer", "description": "分享链接 ID"},
+                "version_id": {"type": "integer", "description": "目标版本 ID"},
+            },
+            "required": ["version_id"],
+        },
+    },
+]
+
+
+def handle_tool_call(name: str, args: dict) -> dict:
+    client = HubClient()
+    if name == "list_projects":
+        return client.list_projects(include_archived=bool(args.get("include_archived", False)))
+    if name == "list_versions":
+        return client.list_versions(args.get("project_slug", ""))
+    if name == "list_shares":
+        return client.list_shares(args.get("project_slug", ""))
+    if name == "list_annotations":
+        return client.list_annotations(
+            args.get("project_slug", ""),
+            version_id=args.get("version_id"),
+            status=args.get("status", ""),
+        )
+    if name == "publish_prototype":
+        html = args.get("html") or ""
+        if not html and args.get("file_path"):
+            html = Path(args["file_path"]).read_text(encoding="utf-8")
+        return client.publish_prototype(
+            args.get("project_slug", ""),
+            html,
+            label=args.get("label", ""),
+            changelog=args.get("changelog", ""),
+            set_live=bool(args.get("set_live", False)),
+            share_codes=args.get("share_codes") or [],
+        )
+    if name == "update_share_version":
+        return client.update_share_version(
+            args.get("version_id"),
+            share_code=args.get("share_code", ""),
+            share_id=args.get("share_id"),
+        )
+    raise ValueError(f"未知工具: {name}")
+
+
+def send_response(msg: dict) -> None:
+    sys.stdout.write(json.dumps(msg, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+
+def main() -> None:
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            req = json.loads(line)
+        except Exception:
+            continue
+        req_id = req.get("id")
+        method = req.get("method", "")
+        params = req.get("params") or {}
+
+        if method == "initialize":
+            send_response({
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "protocolVersion": "2024-11-05",
+                    "capabilities": {"tools": {}},
+                    "serverInfo": {"name": "prototype-hub-mcp", "version": "1.0.0"},
+                },
+            })
+        elif method == "notifications/initialized":
+            continue
+        elif method == "tools/list":
+            send_response({"jsonrpc": "2.0", "id": req_id, "result": {"tools": TOOLS}})
+        elif method == "tools/call":
+            tool_name = params.get("name", "")
+            tool_args = params.get("arguments") or {}
+            try:
+                res = handle_tool_call(tool_name, tool_args)
+                send_response({
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {
+                        "content": [{"type": "text", "text": json.dumps(res, ensure_ascii=False, indent=2)}],
+                    },
+                })
+            except Exception as exc:
+                send_response({
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {
+                        "isError": True,
+                        "content": [{"type": "text", "text": str(exc)}],
+                    },
+                })
+        elif req_id is not None:
+            send_response({
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "error": {"code": -32601, "message": f"Method not found: {method}"},
+            })
+
+
+if __name__ == "__main__":
+    main()

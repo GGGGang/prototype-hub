@@ -176,33 +176,6 @@ class AnnotationDigestQueue:
 ANNOTATION_DIGEST = AnnotationDigestQueue()
 
 
-def notify_project_owner(conn: sqlite3.Connection, project_id: int, actor, action_label: str, detail: str) -> None:
-    """成员（非主负责人）执行项目操作时，异步邮件通知项目主负责人。"""
-    if not project_id or not actor:
-        return
-    row = conn.execute(
-        """SELECT p.name AS project_name, p.owner_id, u.email AS owner_email, u.display_name AS owner_name
-           FROM projects p JOIN users u ON p.owner_id=u.id WHERE p.id=?""",
-        (project_id,),
-    ).fetchone()
-    if not row or row["owner_id"] == actor["id"] or not cfg.valid_email(row["owner_email"] or ""):
-        return
-    smtp_cfg = db_mod.get_smtp_config(conn)
-    if not smtp_cfg.get("enabled") or not smtp_cfg.get("host"):
-        return
-    actor_name = actor.get("display_name") or actor.get("username") or "成员"
-    subject = f"[原型分享平台] 项目《{row['project_name']}》{action_label}通知"
-    body = (
-        f"主负责人：{row['owner_name']}\n"
-        f"项目名称：{row['project_name']}\n"
-        f"操作人员：{actor_name}\n"
-        f"操作类型：{action_label}\n"
-        f"操作详情：{detail}\n"
-        f"操作时间：{cfg.now_str()}\n"
-    )
-    send_email_async(smtp_cfg, [row["owner_email"]], subject, body)
-
-
 def collect_project_group_emails(conn: sqlite3.Connection, project_id: int, extra_user_ids=None, extra_addrs: str = "") -> list:
     """收集项目主负责人、项目组成员及额外用户的有效通知邮箱（去重）。"""
     uids = []

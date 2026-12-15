@@ -774,6 +774,58 @@ input[type=checkbox]{accent-color:var(--color-primary)}
                   </div>
                 </label>
               </div>
+
+              <div style="margin-top:24px;padding-top:20px;border-top:1px solid #E5E6EB;max-width:720px;display:grid;gap:14px">
+                <div class="bar" style="margin:0">
+                  <h3 style="margin:0;font-size:15px">AI 集成（MCP Server 与 CLI 工具）</h3>
+                  <button type="button" class="text-btn" @click="loadTokens">刷新 Token</button>
+                </div>
+                <p class="muted" style="margin:0;font-size:12px">生成个人 API Token 后，可配置到 AI 编辑器（MCP）或本地终端（CLI），实现拉取客户标注、推送新版本与更新分享链接，权限与当前账号一致。</p>
+
+                <div class="actions" style="gap:8px">
+                  <input v-model="newTokenName" placeholder="Token 名称（如：Cursor MCP / 本机 CLI）" style="flex:1;max-width:280px;margin:0">
+                  <button type="button" class="primary" @click="createApiToken">生成新 Token</button>
+                </div>
+
+                <div v-if="createdTokenPlain" style="padding:10px 12px;background:#E8F3FF;border:1px solid #94BFFF;border-radius:6px;display:grid;gap:6px;font-size:12px">
+                  <div style="font-weight:600;color:#165DFF">新 Token 已生成（仅展示一次，请妥善保存）：</div>
+                  <div class="actions" style="gap:8px">
+                    <input class="token" readonly :value="createdTokenPlain" style="flex:1;margin:0;background:#fff">
+                    <button type="button" class="primary" @click="copyText(createdTokenPlain,'Token 已复制')">复制 Token</button>
+                  </div>
+                </div>
+
+                <div v-if="apiTokens.length" class="table-wrap">
+                  <table>
+                    <thead><tr><th>名称</th><th>前缀</th><th>最近使用</th><th>创建时间</th><th>操作</th></tr></thead>
+                    <tbody>
+                      <tr v-for="t in apiTokens" :key="t.id">
+                        <td>{{ t.name }}</td>
+                        <td><code>{{ t.token_prefix }}</code></td>
+                        <td class="muted">{{ t.last_used_at || '尚未使用' }}</td>
+                        <td class="muted">{{ t.created_at }}</td>
+                        <td><button type="button" class="text-btn danger" @click="deleteApiToken(t.id)">吊销</button></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                <div style="display:grid;gap:6px">
+                  <div class="actions" style="justify-content:space-between">
+                    <span style="font-size:13px;font-weight:600">1. MCP Server 配置（支持 Antigravity / Cursor / Claude Desktop）</span>
+                    <button type="button" class="text-btn" @click="copyText(mcpConfigText,'MCP 配置已复制')">一键复制 MCP 配置</button>
+                  </div>
+                  <pre style="margin:0;padding:10px 12px;background:#F7F8FA;border:1px solid #E5E6EB;border-radius:6px;font-size:12px;overflow:auto;line-height:1.5">{{ mcpConfigText }}</pre>
+                </div>
+
+                <div style="display:grid;gap:6px">
+                  <div class="actions" style="justify-content:space-between">
+                    <span style="font-size:13px;font-weight:600">2. CLI 快速配置与常用命令</span>
+                    <button type="button" class="text-btn" @click="copyText(cliConfigCmd,'CLI 命令已复制')">一键复制 CLI 命令</button>
+                  </div>
+                  <pre style="margin:0;padding:10px 12px;background:#F7F8FA;border:1px solid #E5E6EB;border-radius:6px;font-size:12px;overflow:auto;line-height:1.5">{{ cliConfigCmd }}</pre>
+                </div>
+              </div>
             </template>
 
             <template v-else-if="settingsTab==='users' && user.role==='admin'">
@@ -1030,7 +1082,7 @@ new Vue({
     shares:[],shareProjectId:null,shareRecipientFilter:'',shareVersionFilter:[],sharePage:1,sharePageSize:10,logs:[],logProjectFilter:[],logVersionFilter:[],eventFilter:[],logKeyword:'',logPage:1,logPageSize:20,eventNames:names,
     sysLogs:[],sysActionFilter:[],sysLogKeyword:'',sysLogPage:1,sysLogPageSize:20,sysActionNames:sysNames,
     annotations:[],annoProjectId:null,annoStatusFilter:'',annoKeyword:'',annoPage:1,annoPageSize:20,annoToolNames:{pin:'打点',rect:'框选',arrow:'箭头',brush:'画笔'},annoDialog:false,annoInspect:null,annoReplyDraft:'',annoInternalDraft:'',annoZoom:1,annoPanX:0,annoPanY:0,annoPanning:false,annoPanStart:null,
-    users:[],userPage:1,userPageSize:10,smtp:{},systemConfig:{default_password:'123456',public_base_url:''},forcePwdDialog:false,forcePwdError:'',forcePwdForm:{oldPassword:'',newPassword:'',confirmPassword:''},showToken:false,showCommand:false,cliDialog:false,cliLabel:'',cliNote:'',dialog:false,dialogType:'',formId:0,form:{},formError:'',file:null,rowId:null,pendingLiveAfterEdit:false,shareVersions:[],
+    users:[],userPage:1,userPageSize:10,smtp:{},systemConfig:{default_password:'123456',public_base_url:''},forcePwdDialog:false,forcePwdError:'',forcePwdForm:{oldPassword:'',newPassword:'',confirmPassword:''},showToken:false,apiTokens:[],newTokenName:'',createdTokenPlain:'',showCommand:false,cliDialog:false,cliLabel:'',cliNote:'',dialog:false,dialogType:'',formId:0,form:{},formError:'',file:null,rowId:null,pendingLiveAfterEdit:false,shareVersions:[],
     inviteDialog:false,invite:''
   },
   computed:{
@@ -1186,6 +1238,31 @@ new Vue({
       const note=this.cliNote || '[优化] 本次调整内容说明';
       return 'HUB_TOKEN='+quote(this.user?.api_token || '')+' python3 build.py --publish --hub '+quote(this.effectiveBaseUrl)+' --project '+quote(this.project?.slug || '<项目标识>')+' --label '+quote(label)+' --note '+quote(note);
     },
+    mcpConfigText(){
+      const origin=window.location.origin;
+      const tok=this.createdTokenPlain||(this.user&&this.user.api_token)||'<你的API_Token>';
+      return JSON.stringify({
+        mcpServers:{
+          'prototype-hub':{
+            command:'python3',
+            args:['/path/to/prototype-hub-gitee/hub_mcp.py'],
+            env:{HUB_URL:origin,HUB_TOKEN:tok}
+          }
+        }
+      },null,2);
+    },
+    cliConfigCmd(){
+      const origin=window.location.origin;
+      const tok=this.createdTokenPlain||(this.user&&this.user.api_token)||'<你的API_Token>';
+      return [
+        `# 1. 配置平台地址与 Token`,
+        `python3 hub_cli.py config --url ${origin} --token ${tok}`,
+        `# 2. 拉取客户标注`,
+        `python3 hub_cli.py annotations --project <project_slug> --status open`,
+        `# 3. 推送新版并更新指定分享链接`,
+        `python3 hub_cli.py publish --project <project_slug> --file ./index.html --changelog "说明" --set-live --share <share_code>`,
+      ].join('\n');
+    },
     dialogTitle(){
       if(this.dialogType==='share'&&this.rowId) return '编辑分享';
       return titles[this.dialogType];
@@ -1211,7 +1288,7 @@ new Vue({
           : [[24,'1 天'],[72,'3 天'],[168,'7 天'],[720,'30 天'],[null,'永久']];
         return [
           field('project_id','项目','select',{required:true,disabled:isEdit,options:this.projects.map(p=>[p.id,p.name])}),
-          field('version_id','线上版本','select',{required:true,disabled:isEdit,options:verOpts.length?verOpts:[[null,'该项目暂无线上版本']]}),
+          field('version_id','线上版本','select',{required:true,options:verOpts.length?verOpts:[[null,'该项目暂无线上版本']]}),
           field('recipient','接收人','text',required),field('require_passcode','要求分享码','checkbox'),
           field('passcode','分享码','text',{when:'require_passcode',placeholder:'留空自动生成 4 位',maxlength:120}),
           field('expires_hours','有效期','select',{options:expireOpts}),
@@ -1760,6 +1837,43 @@ new Vue({
         await this.api('/api/users/'+row.id,'PUT',{use_default_password:true,send_reset_email:true});
         this.toastSuccess(row.email?'密码已重置为系统默认密码，并已发送通知邮件':'密码已重置为系统默认密码');
         await this.refresh();
+      });
+    },
+    copyText(text,msg='已复制'){
+      const done=()=>this.toast(msg);
+      if(navigator.clipboard&&window.isSecureContext){
+        navigator.clipboard.writeText(text).then(done).catch(()=>this.fallbackCopy(text,done));
+      }else{
+        this.fallbackCopy(text,done);
+      }
+    },
+    fallbackCopy(text,done){
+      const ta=document.createElement('textarea');
+      ta.value=text;ta.style.position='fixed';ta.style.opacity='0';
+      document.body.appendChild(ta);ta.select();
+      try{document.execCommand('copy');done();}catch(e){this.toast('复制失败，请手动复制','error');}
+      document.body.removeChild(ta);
+    },
+    async loadTokens(){
+      try{
+        const res=await this.api('/api/tokens');
+        this.apiTokens=res.items||[];
+      }catch(e){}
+    },
+    async createApiToken(){
+      try{
+        const res=await this.api('/api/tokens','POST',{name:this.newTokenName||'CLI/MCP Token'});
+        this.createdTokenPlain=res.token||'';
+        this.newTokenName='';
+        await this.loadTokens();
+        this.toast('新 Token 已生成');
+      }catch(e){this.toast(e.message,'error');}
+    },
+    deleteApiToken(id){
+      return this.confirmed('吊销后使用该 Token 的 CLI/MCP 将立即失效，确认吊销？',async()=>{
+        await this.api('/api/tokens/'+id,'DELETE');
+        await this.loadTokens();
+        this.toast('Token 已吊销');
       });
     },
     resetToken(){return this.confirmed('重置后原发布令牌将失效，确认重置？',async()=>{
