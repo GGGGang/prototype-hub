@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>原型评审</title>
+<style>
+:root{
+  --primary:#165DFF;--primary-hover:#4080FF;--primary-light:#E8F3FF;
+  --bg-canvas:#F7F8FA;--bg-1:#FFFFFF;--bg-2:#F2F3F5;--border:#E5E6EB;
+  --text-1:#1D2129;--text-2:#4E5969;--text-3:#86909C;
+  --success:#00B42A;--success-bg:#E8FFEA;--warning:#FF7D00;--danger:#F53F3F;--danger-bg:#FFECE8;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-size:13px;color:var(--text-1);background:var(--bg-canvas)}
+.shell{display:flex;flex-direction:column;height:100vh;width:100vw}
+.toolbar{height:48px;flex:0 0 48px;background:var(--bg-1);border-bottom:1px solid var(--border);padding:0 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;z-index:30}
+.tb-left,.tb-center,.tb-right{display:flex;align-items:center;gap:10px;min-width:0}
+.tb-title{font-weight:600;font-size:14px;color:var(--text-1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
+.tag{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:4px;font-size:12px;background:var(--bg-2);color:var(--text-2);white-space:nowrap}
+.tag.blue{background:var(--primary-light);color:var(--primary);font-weight:500}
+.tag.green{background:var(--success-bg);color:var(--success)}
+.tag.warn{background:#FFF7E8;color:var(--warning)}
+.seg{display:inline-flex;padding:3px;background:var(--bg-2);border-radius:6px;gap:2px}
+.seg button{border:0;background:transparent;padding:5px 12px;border-radius:4px;font-size:12px;font-weight:500;color:var(--text-2);cursor:pointer;transition:all .15s}
+.seg button.active{background:var(--bg-1);color:var(--primary);box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.btn{border:1px solid var(--border);background:var(--bg-1);color:var(--text-1);padding:5px 11px;border-radius:6px;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:all .15s;white-space:nowrap}
+.btn:hover{border-color:#C9CDD4;background:var(--bg-2)}
+.btn.active{background:var(--primary-light);border-color:var(--primary);color:var(--primary);font-weight:500}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+.btn.primary:hover{background:var(--primary-hover)}
+.btn.danger{color:var(--danger)}
+.colors{display:flex;align-items:center;gap:5px;margin-left:4px}
+.swatch{width:18px;height:18px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px var(--border);cursor:pointer;transition:transform .12s}
+.swatch.active{box-shadow:0 0 0 2px var(--primary);transform:scale(1.12)}
+.workspace{flex:1;min-height:0;position:relative;display:flex}
+.stage{flex:1;min-width:0;position:relative;height:100%;background:#fff}
+.stage iframe{width:100%;height:100%;border:0;display:block}
+.drawer{width:340px;flex:0 0 340px;background:var(--bg-1);border-left:1px solid var(--border);display:flex;flex-direction:column;height:100%;z-index:20}
+.drawer.hidden{display:none}
+.drawer-head{padding:12px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:8px}
+.drawer-filters{padding:8px 14px;border-bottom:1px solid var(--border);display:flex;gap:6px;flex-wrap:wrap}
+.drawer-body{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px;background:var(--bg-canvas)}
+.anno-card{background:var(--bg-1);border:1px solid var(--border);border-radius:8px;padding:11px 12px;cursor:pointer;transition:all .15s}
+.anno-card:hover,.anno-card.active{border-color:var(--primary);box-shadow:0 2px 8px rgba(22,93,255,.08)}
+.anno-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;color:var(--text-3);margin-bottom:6px}
+.anno-meta-left{display:flex;align-items:center;gap:6px;min-width:0}
+.dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.anno-thumb{margin-top:8px;border-radius:4px;overflow:hidden;border:1px solid var(--border);max-height:110px;background:var(--bg-2)}
+.anno-thumb img{width:100%;height:auto;display:block;object-fit:cover}
+.anno-content{font-size:13px;color:var(--text-1);line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.anno-reply{margin-top:8px;padding:6px 8px;background:var(--success-bg);border-radius:4px;font-size:12px;color:#007A1C}
+.anno-ops{display:flex;align-items:center;justify-content:space-between;margin-top:8px;padding-top:8px;border-top:1px dashed var(--border);font-size:12px;color:var(--text-3)}
+
+/* 截图标注画板全屏工作区 */
+.editor-mask{position:fixed;inset:0;top:48px;z-index:40;background:var(--bg-canvas);display:flex;flex-direction:column}
+.editor-mask.hidden{display:none}
+.editor-bar{height:44px;flex:0 0 44px;background:var(--bg-1);border-bottom:1px solid var(--border);padding:0 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.editor-main{flex:1;min-height:0;display:grid;grid-template-columns:1fr 310px}
+.canvas-wrap{position:relative;overflow:auto;padding:16px;display:flex;align-items:center;justify-content:center;background:#E5E6EB}
+.canvas-box{position:relative;display:inline-block;box-shadow:0 8px 24px rgba(0,0,0,.14);border-radius:6px;overflow:hidden;background:#fff;line-height:0}
+.canvas-box canvas{display:block;max-width:100%;max-height:calc(100vh - 130px);cursor:crosshair}
+.text-inline{position:absolute;z-index:10;background:transparent;border:0;padding:0;margin:0;font:600 16px Inter,-apple-system,"PingFang SC",sans-serif;line-height:1.2;outline:none;min-width:140px;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;caret-color:var(--primary)}
+.kbd{font-size:10px;color:var(--text-3);background:var(--bg-2);border:1px solid var(--border);border-radius:3px;padding:0 4px;line-height:14px;font-family:ui-monospace,monospace}
+.btn.active .kbd{background:rgba(22,93,255,.12);color:var(--primary);border-color:rgba(22,93,255,.25)}
+.editor-side{background:var(--bg-1);border-left:1px solid var(--border);padding:16px;display:flex;flex-direction:column;gap:12px;overflow-y:auto}
+.editor-side label{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-2);font-weight:500}
+.editor-side input,.editor-side textarea{width:100%;border:1px solid var(--border);border-radius:6px;padding:8px 10px;font:inherit;font-size:13px;background:var(--bg-2);color:var(--text-1);outline:none}
+.editor-side input::placeholder,.editor-side textarea::placeholder{color:#A9AEB8;opacity:1}
+.editor-side input:focus,.editor-side textarea:focus{background:var(--bg-1);border-color:var(--primary);box-shadow:0 0 0 2px rgba(22,93,255,.15)}
+
+.modal-mask{position:fixed;inset:0;background:rgba(29,33,41,.55);z-index:50;display:flex;align-items:center;justify-content:center;padding:16px}
+.modal-mask.hidden{display:none}
+.modal{width:min(1480px,94vw);max-height:92vh;background:var(--bg-1);border-radius:8px;border:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 12px 32px rgba(0,0,0,.2)}
+.modal-head{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.modal-body{padding:16px;overflow:auto;display:grid;grid-template-columns:1fr 300px;gap:16px;background:var(--bg-canvas);flex:1;min-height:0}
+.snap-box{position:relative;background:#fff;border:1px solid var(--border);border-radius:6px;overflow:hidden;min-height:360px;display:flex;align-items:center;justify-content:center}
+.snap-box img{width:100%;height:auto;max-height:calc(92vh - 108px);object-fit:contain;display:block}
+.snap-box svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.toast{position:fixed;top:60px;left:50%;transform:translateX(-50%);z-index:80;background:#1D2129;color:#fff;padding:7px 14px;border-radius:6px;font-size:12px;box-shadow:0 4px 12px rgba(0,0,0,.15);display:none}
+@media (max-width:820px){
+  .drawer{position:absolute;right:0;top:0;bottom:0;width:min(340px,90vw);box-shadow:-4px 0 16px rgba(0,0,0,.1)}
+  .editor-main,.modal-body{grid-template-columns:1fr}
+  .tb-title{max-width:120px}
+}
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="toolbar">
+    <div class="tb-left">
+      <span class="tb-title" id="tb-project">原型评审</span>
+      <span class="tag blue" id="tb-version">1.0.0</span>
+    </div>
+    <div class="tb-center">
+      <div class="seg" role="tablist">
+        <button type="button" id="mode-preview" class="active">预览模式</button>
+        <button type="button" id="mode-annotate">截图标注</button>
+      </div>
+    </div>
+    <div class="tb-right">
+      <button type="button" class="btn active" id="toggle-drawer">备注列表 (<span id="anno-count">0</span>)</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <div class="stage" id="stage">
+      <iframe id="proto-frame" sandbox="allow-scripts allow-downloads allow-modals"></iframe>
+    </div>
+
+    <aside class="drawer" id="drawer">
+      <div class="drawer-head">
+        <strong style="font-size:14px">备注列表</strong>
+        <button type="button" class="btn" id="close-drawer">收起</button>
+      </div>
+      <div class="drawer-filters">
+        <button type="button" class="btn active" data-filter="all">全部</button>
+        <button type="button" class="btn" data-filter="open">待处理</button>
+        <button type="button" class="btn" data-filter="resolved">已完成</button>
+      </div>
+      <div class="drawer-body" id="drawer-list"></div>
+    </aside>
+  </div>
+</div>
+
+<!-- 定格截图标注画板 -->
+<div class="editor-mask hidden" id="editor-mask">
+  <div class="editor-bar">
+    <div class="tb-left">
+      <strong style="font-size:13px" id="editor-title">截图标注画板</strong>
+      <div style="display:flex;align-items:center;gap:6px;padding-left:8px;border-left:1px solid var(--border)">
+        <button type="button" class="btn" data-tool="select" title="快捷键 V 或 1">选择 <span class="kbd">V</span></button>
+        <button type="button" class="btn active" data-tool="rect" title="快捷键 R 或 2">框选框 <span class="kbd">R</span></button>
+        <button type="button" class="btn" data-tool="arrow" title="快捷键 A 或 3">箭头 <span class="kbd">A</span></button>
+        <button type="button" class="btn" data-tool="brush" title="快捷键 B 或 4">画笔 <span class="kbd">B</span></button>
+        <button type="button" class="btn" data-tool="text" title="快捷键 T 或 5">文字 <span class="kbd">T</span></button>
+        <button type="button" class="btn" data-tool="pin" title="快捷键 M 或 6">打点 <span class="kbd">M</span></button>
+        <div class="colors" id="color-swatches"></div>
+      </div>
+    </div>
+    <div class="tb-right">
+      <button type="button" class="btn danger" id="btn-del-selected" disabled>删除选中</button>
+      <button type="button" class="btn" id="btn-undo">撤销</button>
+      <button type="button" class="btn" id="btn-clear">清空标记</button>
+      <button type="button" class="btn" id="btn-recapture">重新截图</button>
+    </div>
+  </div>
+  <div class="editor-main">
+    <div class="canvas-wrap">
+      <div class="canvas-box" id="canvas-box">
+        <canvas id="board-canvas"></canvas>
+        <input id="text-inline" class="text-inline" style="display:none" placeholder="直接输入文字">
+      </div>
+    </div>
+    <div class="editor-side">
+      <div style="font-size:12px;color:var(--text-3);line-height:1.5;background:var(--bg-2);padding:8px 10px;border-radius:6px">
+        已在当前画面定格截图，您可直接在左侧使用<strong>框选框、箭头、画笔、文字或打点</strong>进行标记，保存后缩放窗口不会错位。
+      </div>
+      <label style="flex:1">问题描述 / 修改建议
+        <textarea id="editor-content" style="flex:1;min-height:180px;resize:none" placeholder="选填：可结合左侧截图标记说明需要调整的内容（Ctrl/Cmd + Enter 提交）"></textarea>
+      </label>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:auto">
+        <button type="button" class="btn" id="editor-cancel">取消并返回预览</button>
+        <button type="button" class="btn primary" id="editor-submit">提交备注</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 备注详情大图预览 -->
+<div class="modal-mask hidden" id="snap-modal">
+  <div class="modal">
+    <div class="modal-head">
+      <strong id="snap-title">标注详情与截图</strong>
+      <button type="button" class="btn" id="snap-close">关闭</button>
+    </div>
+    <div class="modal-body">
+      <div class="snap-box" id="snap-box" style="user-select:none">
+        <div id="snap-stage" style="position:relative;display:inline-flex;align-items:center;justify-content:center;transform-origin:center center">
+          <img id="snap-img" draggable="false" alt="标注截图" style="display:none">
+          <svg id="snap-svg"></svg>
+        </div>
+        <span id="snap-empty" style="color:var(--text-3)">该条标注未附带截图</span>
+        <div id="snap-ctrl" style="position:absolute;right:12px;bottom:12px;display:none;align-items:center;gap:6px;background:rgba(255,255,255,.92);backdrop-filter:blur(6px);border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.08)">
+          <span style="color:var(--text-3)">⌘+滚轮缩放 · 左键拖动</span>
+          <button type="button" class="btn" id="snap-zoom-out" style="padding:2px 7px">−</button>
+          <span id="snap-zoom-pct" style="min-width:40px;text-align:center;font-variant-numeric:tabular-nums">100%</span>
+          <button type="button" class="btn" id="snap-zoom-in" style="padding:2px 7px">+</button>
+          <button type="button" class="btn" id="snap-zoom-reset" style="padding:2px 7px">重置</button>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div class="anno-card" style="cursor:default">
+          <div class="anno-meta">
+            <span id="snap-badge" class="tag"></span>
+            <span id="snap-status" class="tag"></span>
+          </div>
+          <div style="font-size:12px;color:var(--text-3);margin-bottom:6px" id="snap-meta"></div>
+          <div class="anno-content" id="snap-content"></div>
+          <div class="anno-reply" id="snap-reply" style="display:none"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  const cfg = window.__REVIEW_CONFIG__ || {};
+  const COLORS = ['#F53F3F','#165DFF','#FF7D00','#00B42A','#722ED1'];
+  const TOOL_NAMES = {select:'选择',rect:'框选',arrow:'箭头',brush:'画笔',text:'文字',pin:'打点'};
+  const state = {
+    tool: 'rect', color: COLORS[0], filter: 'all',
+    annotations: [], lastDigest: '', activeId: null, editingId: null,
+    pageLabel: '', routeHash: '',
+    bgImg: null, rawDataUrl: '', ops: [], selectedIdx: -1,
+    drawing: false, dragging: false, dragLast: null, curOp: null, pendingTextPt: null
+  };
+
+  const el = id => document.getElementById(id);
+  const frame = el('proto-frame');
+  const board = el('board-canvas');
+  const ctx = board.getContext('2d');
+  const textInline = el('text-inline');
+
+  el('tb-project').textContent = cfg.projectName || '原型评审';
+  el('tb-version').textContent = cfg.versionLabel || '';
+  frame.src = '/s/' + encodeURIComponent(cfg.code) + '/raw' + (cfg.rawToken ? ('?rt=' + encodeURIComponent(cfg.rawToken)) : '');
+
+  const swatchBox = el('color-swatches');
+  COLORS.forEach(c => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'swatch' + (c === state.color ? ' active' : '');
+    b.style.background = c;
+    b.onclick = () => {
+      state.color = c;
+      swatchBox.querySelectorAll('.swatch').forEach(x => x.classList.toggle('active', x === b));
+    };
+    swatchBox.appendChild(b);
+  });
+
+  function toast(msg) {
+    const t = el('toast');
+    t.textContent = msg;
+    t.style.display = 'block';
+    clearTimeout(t._tid);
+    t._tid = setTimeout(() => { t.style.display = 'none'; }, 2400);
+  }
+
+  async function api(url, method='GET', body=null) {
+    const opt = {method, headers: {'Content-Type': 'application/json'}};
+    if (body !== null) opt.body = JSON.stringify(body);
+    const res = await fetch(url, opt);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.message || '请求失败');
+    return data;
+  }
+
+  let snapResolvers = {};
+  window.addEventListener('message', e => {
+    const d = e.data || {};
+    if (d.type === 'hub_context') {
+      state.pageLabel = d.label || '';
+      state.routeHash = d.hash || '';
+    } else if (d.type === 'hub_snap_res' && d.reqId && snapResolvers[d.reqId]) {
+      snapResolvers[d.reqId](d.dataUrl || '');
+      delete snapResolvers[d.reqId];
+    }
+  });
+
+  function requestSnapshot() {
+    return new Promise(resolve => {
+      const reqId = 's_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      const timer = setTimeout(() => { delete snapResolvers[reqId]; resolve(''); }, 1500);
+      snapResolvers[reqId] = dataUrl => { clearTimeout(timer); resolve(dataUrl); };
+      try { frame.contentWindow.postMessage({type: 'hub_snap_req', reqId}, '*'); }
+      catch { clearTimeout(timer); resolve(''); }
+    });
+  }
+
+  function openBoardWithImage(srcUrl, presetOps, titleText, contentText, editId) {
+    const r = el('stage').getBoundingClientRect();
+    const fallbackW = Math.max(800, Math.round(r.width)), fallbackH = Math.max(500, Math.round(r.height));
+    state.editingId = editId || null;
+    state.ops = Array.isArray(presetOps) ? JSON.parse(JSON.stringify(presetOps)) : [];
+    state.selectedIdx = -1;
+    state.curOp = null;
+    state.rawDataUrl = srcUrl && srcUrl.startsWith('data:') ? srcUrl : '';
+    textInline.style.display = 'none';
+    updateSelectionUi();
+    el('editor-title').textContent = titleText || '截图标注画板';
+    el('editor-content').value = contentText || '';
+    el('btn-recapture').style.display = editId ? 'none' : 'inline-flex';
+    el('mode-preview').classList.remove('active');
+    el('mode-annotate').classList.add('active');
+    el('editor-mask').classList.remove('hidden');
+
+    if (srcUrl) {
+      const img = new Image();
+      img.onload = () => {
+        state.bgImg = img;
+        board.width = img.naturalWidth || fallbackW;
+        board.height = img.naturalHeight || fallbackH;
+        redrawBoard();
+      };
+      img.src = srcUrl;
+    } else {
+      state.bgImg = null;
+      board.width = fallbackW;
+      board.height = fallbackH;
+      redrawBoard();
+      toast('未能截取外部资源画面，已启用空白画板');
+    }
+  }
+
+  async function enterAnnotateMode() {
+    toast('正在截取当前画面…');
+    const dataUrl = await requestSnapshot();
+    openBoardWithImage(dataUrl, [], '截图标注画板', '', null);
+  }
+
+  function enterEditMode(item) {
+    let sh = {};
+    try { sh = JSON.parse(item.shape_json || '{}'); } catch {}
+    const bgUrl = item.has_snapshot
+      ? ('/s/' + encodeURIComponent(cfg.code) + '/snapshots/' + item.id + '_bg.jpg?v=' + encodeURIComponent(item.updated_at || ''))
+      : '';
+    openBoardWithImage(bgUrl, sh.ops || [], '编辑截图标注', item.content || '', item.id);
+  }
+
+  function exitAnnotateMode() {
+    state.editingId = null;
+    state.selectedIdx = -1;
+    el('editor-mask').classList.add('hidden');
+    el('mode-annotate').classList.remove('active');
+    el('mode-preview').classList.add('active');
+    textInline.style.display = 'none';
+  }
+
+  el('mode-annotate').onclick = enterAnnotateMode;
+  el('mode-preview').onclick = exitAnnotateMode;
+  el('editor-cancel').onclick = exitAnnotateMode;
+  el('btn-recapture').onclick = enterAnnotateMode;
+
+  function updateSelectionUi() {
+    const has = state.selectedIdx >= 0 && state.selectedIdx < state.ops.length;
+    el('btn-del-selected').disabled = !has;
+    board.style.cursor = state.tool === 'select' ? (has ? 'move' : 'default') : (state.tool === 'text' ? 'text' : 'crosshair');
+  }
+
+  function deleteSelectedOp() {
+    if (state.selectedIdx < 0 || state.selectedIdx >= state.ops.length) return;
+    state.ops.splice(state.selectedIdx, 1);
+    state.selectedIdx = -1;
+    updateSelectionUi();
+    redrawBoard();
+  }
+  el('btn-del-selected').onclick = deleteSelectedOp;
+
+  function selectTool(next) {
+    commitTextMark();
+    state.tool = next;
+    if (state.tool !== 'select') state.selectedIdx = -1;
+    document.querySelectorAll('[data-tool]').forEach(x => x.classList.toggle('active', x.dataset.tool === next));
+    updateSelectionUi();
+    redrawBoard();
+  }
+
+  document.querySelectorAll('[data-tool]').forEach(btn => {
+    btn.onclick = () => selectTool(btn.dataset.tool);
+  });
+
+  el('btn-undo').onclick = () => { state.ops.pop(); state.selectedIdx = -1; updateSelectionUi(); redrawBoard(); };
+  el('btn-clear').onclick = () => { state.ops = []; state.selectedIdx = -1; updateSelectionUi(); redrawBoard(); };
+  el('toggle-drawer').onclick = () => el('drawer').classList.toggle('hidden');
+  el('close-drawer').onclick = () => el('drawer').classList.add('hidden');
+  document.querySelectorAll('.drawer-filters [data-filter]').forEach(btn => {
+    btn.onclick = () => {
+      state.filter = btn.dataset.filter;
+      document.querySelectorAll('.drawer-filters [data-filter]').forEach(x => x.classList.toggle('active', x === btn));
+      renderDrawer();
+    };
+  });
+
+  function canvasPt(e) {
+    const r = board.getBoundingClientRect();
+    const sx = board.width / (r.width || 1), sy = board.height / (r.height || 1);
+    return {
+      x: Math.max(0, Math.min(board.width, (e.clientX - r.left) * sx)),
+      y: Math.max(0, Math.min(board.height, (e.clientY - r.top) * sy)),
+      cssX: e.clientX - r.left,
+      cssY: e.clientY - r.top
+    };
+  }
+
+  function boardScale() {
+    const cssW = board.clientWidth || el('stage').clientWidth || board.width || 1280;
+    return Math.max(1, board.width / cssW);
+  }
+
+  function drawOp(op, pinIndex) {
+    const sc = boardScale();
+    ctx.save();
+    ctx.strokeStyle = op.color;
+    ctx.fillStyle = op.color;
+    if (op.type === 'rect') {
+      ctx.lineWidth = 3 * sc;
+      ctx.fillStyle = op.color + '1E';
+      ctx.fillRect(op.x, op.y, op.w, op.h);
+      ctx.strokeRect(op.x, op.y, op.w, op.h);
+    } else if (op.type === 'arrow') {
+      const dx = op.x2 - op.x, dy = op.y2 - op.y;
+      const len = Math.hypot(dx, dy);
+      if (len >= 4 * sc) {
+        const ang = Math.atan2(dy, dx);
+        const head = Math.min(20 * sc, Math.max(11 * sc, len * 0.25));
+        ctx.lineWidth = 3.5 * sc;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(op.x, op.y);
+        ctx.lineTo(op.x2 - Math.cos(ang) * (head * 0.65), op.y2 - Math.sin(ang) * (head * 0.65));
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(op.x2, op.y2);
+        ctx.lineTo(op.x2 - head * Math.cos(ang - Math.PI / 6.5), op.y2 - head * Math.sin(ang - Math.PI / 6.5));
+        ctx.lineTo(op.x2 - head * Math.cos(ang + Math.PI / 6.5), op.y2 - head * Math.sin(ang + Math.PI / 6.5));
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else if (op.type === 'brush' && op.points.length > 1) {
+      ctx.lineWidth = 4 * sc;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(op.points[0][0], op.points[0][1]);
+      for (let i = 1; i < op.points.length; i++) ctx.lineTo(op.points[i][0], op.points[i][1]);
+      ctx.stroke();
+    } else if (op.type === 'text' && op.text) {
+      const fs = Math.round(16 * sc);
+      ctx.font = `600 ${fs}px Inter, -apple-system, "PingFang SC", sans-serif`;
+      ctx.textBaseline = 'top';
+      ctx.lineWidth = 3.5 * sc;
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(255,255,255,0.94)';
+      ctx.strokeText(op.text, op.x, op.y);
+      ctx.fillStyle = op.color;
+      ctx.fillText(op.text, op.x, op.y);
+    } else if (op.type === 'pin') {
+      ctx.beginPath();
+      ctx.arc(op.x, op.y, 12 * sc, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 2.5 * sc;
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.stroke();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `700 ${Math.round(12 * sc)}px Inter, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(pinIndex), op.x, op.y + 0.5 * sc);
+    }
+    ctx.restore();
+  }
+
+  function opBounds(op) {
+    if (op.type === 'rect') return {x: op.x, y: op.y, w: op.w, h: op.h};
+    if (op.type === 'arrow') {
+      const x = Math.min(op.x, op.x2), y = Math.min(op.y, op.y2);
+      return {x, y, w: Math.max(8, Math.abs(op.x2 - op.x)), h: Math.max(8, Math.abs(op.y2 - op.y))};
+    }
+    if (op.type === 'brush' && op.points.length) {
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      op.points.forEach(p => { if (p[0] < minX) minX = p[0]; if (p[1] < minY) minY = p[1]; if (p[0] > maxX) maxX = p[0]; if (p[1] > maxY) maxY = p[1]; });
+      return {x: minX, y: minY, w: Math.max(8, maxX - minX), h: Math.max(8, maxY - minY)};
+    }
+    if (op.type === 'text' && op.text) {
+      ctx.save(); ctx.font = '600 16px Inter, -apple-system, "PingFang SC", sans-serif';
+      const w = ctx.measureText(op.text).width; ctx.restore();
+      return {x: op.x, y: op.y, w: Math.max(16, w), h: 20};
+    }
+    return {x: op.x - 13, y: op.y - 13, w: 26, h: 26};
+  }
+
+  function distToSegment(px, py, x1, y1, x2, y2) {
+    const l2 = (x2 - x1) ** 2 + (y2 - y1) ** 2;
+    if (l2 === 0) return Math.hypot(px - x1, py - y1);
+    const t = Math.max(0, Math.min(1, ((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1)) / l2));
+    return Math.hypot(px - (x1 + t * (x2 - x1)), py - (y1 + t * (y2 - y1)));
+  }
+
+  function hitTestOp(op, px, py) {
+    if (op.type === 'rect') return px >= op.x - 8 && px <= op.x + op.w + 8 && py >= op.y - 8 && py <= op.y + op.h + 8;
+    if (op.type === 'arrow') return distToSegment(px, py, op.x, op.y, op.x2, op.y2) <= 12;
+    if (op.type === 'brush' && op.points.length) {
+      for (let i = 1; i < op.points.length; i++) {
+        if (distToSegment(px, py, op.points[i - 1][0], op.points[i - 1][1], op.points[i][0], op.points[i][1]) <= 12) return true;
+      }
+      return false;
+    }
+    if (op.type === 'text') {
+      const b = opBounds(op);
+      return px >= b.x - 4 && px <= b.x + b.w + 4 && py >= b.y - 4 && py <= b.y + b.h + 4;
+    }
+    if (op.type === 'pin') return Math.hypot(px - op.x, py - op.y) <= 16;
+    return false;
+  }
+
+  function moveOp(op, dx, dy) {
+    if (op.type === 'rect' || op.type === 'text' || op.type === 'pin') { op.x += dx; op.y += dy; }
+    else if (op.type === 'arrow') { op.x += dx; op.y += dy; op.x2 += dx; op.y2 += dy; }
+    else if (op.type === 'brush') { op.points = op.points.map(p => [p[0] + dx, p[1] + dy]); }
+  }
+
+  function redrawBoard() {
+    ctx.clearRect(0, 0, board.width, board.height);
+    if (state.bgImg) ctx.drawImage(state.bgImg, 0, 0, board.width, board.height);
+    else { ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, board.width, board.height); }
+    let pinIdx = 0;
+    state.ops.forEach((op, idx) => {
+      if (op.type === 'pin') pinIdx++;
+      drawOp(op, pinIdx);
+      if (idx === state.selectedIdx) {
+        const b = opBounds(op);
+        ctx.save();
+        ctx.strokeStyle = '#165DFF';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 4]);
+        ctx.strokeRect(b.x - 4, b.y - 4, b.w + 8, b.h + 8);
+        ctx.restore();
+      }
+    });
+    if (state.curOp) drawOp(state.curOp, pinIdx + 1);
+  }
+
+  board.addEventListener('mousedown', e => {
+    const pt = canvasPt(e);
+    if (state.tool === 'select') {
+      let hit = -1;
+      for (let i = state.ops.length - 1; i >= 0; i--) {
+        if (hitTestOp(state.ops[i], pt.x, pt.y)) { hit = i; break; }
+      }
+      state.selectedIdx = hit;
+      state.dragging = hit >= 0;
+      state.dragLast = pt;
+      updateSelectionUi();
+      redrawBoard();
+      return;
+    }
+    if (state.tool === 'text') {
+      if (textInline.style.display !== 'none') commitTextMark();
+      const r = board.getBoundingClientRect();
+      const cssScale = (r.height || board.height) / (board.height || 1);
+      state.pendingTextPt = {x: pt.x, y: Math.max(0, pt.y - 9), cssX: pt.cssX, cssY: pt.cssY};
+      textInline.style.color = state.color;
+      textInline.style.fontSize = Math.max(12, Math.round(16 * cssScale)) + 'px';
+      textInline.style.left = Math.min(pt.cssX, Math.max(10, board.clientWidth - 140)) + 'px';
+      textInline.style.top = Math.min(Math.max(2, pt.cssY - 9 * cssScale), Math.max(10, board.clientHeight - 24)) + 'px';
+      textInline.style.display = 'block';
+      textInline.value = '';
+      setTimeout(() => textInline.focus(), 0);
+      return;
+    }
+    if (state.tool === 'pin') {
+      state.ops.push({type: 'pin', color: state.color, x: pt.x, y: pt.y});
+      state.selectedIdx = state.ops.length - 1;
+      updateSelectionUi();
+      redrawBoard();
+      return;
+    }
+    state.drawing = true;
+    state.selectedIdx = -1;
+    updateSelectionUi();
+    if (state.tool === 'rect') state.curOp = {type: 'rect', color: state.color, x: pt.x, y: pt.y, w: 0, h: 0, sx: pt.x, sy: pt.y};
+    else if (state.tool === 'arrow') state.curOp = {type: 'arrow', color: state.color, x: pt.x, y: pt.y, x2: pt.x, y2: pt.y};
+    else if (state.tool === 'brush') state.curOp = {type: 'brush', color: state.color, points: [[pt.x, pt.y]]};
+  });
+
+  board.addEventListener('mousemove', e => {
+    const pt = canvasPt(e);
+    if (state.dragging && state.selectedIdx >= 0) {
+      moveOp(state.ops[state.selectedIdx], pt.x - state.dragLast.x, pt.y - state.dragLast.y);
+      state.dragLast = pt;
+      redrawBoard();
+      return;
+    }
+    if (!state.drawing || !state.curOp) return;
+    if (state.curOp.type === 'rect') {
+      state.curOp.x = Math.min(state.curOp.sx, pt.x);
+      state.curOp.y = Math.min(state.curOp.sy, pt.y);
+      state.curOp.w = Math.abs(pt.x - state.curOp.sx);
+      state.curOp.h = Math.abs(pt.y - state.curOp.sy);
+    } else if (state.curOp.type === 'arrow') {
+      state.curOp.x2 = pt.x;
+      state.curOp.y2 = pt.y;
+    } else if (state.curOp.type === 'brush') {
+      state.curOp.points.push([pt.x, pt.y]);
+    }
+    redrawBoard();
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (state.dragging) { state.dragging = false; return; }
+    if (!state.drawing || !state.curOp) return;
+    state.drawing = false;
+    if (state.curOp.type === 'rect' && (state.curOp.w < 6 || state.curOp.h < 6)) {
+      state.curOp = null; redrawBoard(); return;
+    }
+    if (state.curOp.type === 'arrow' && Math.hypot(state.curOp.x2 - state.curOp.x, state.curOp.y2 - state.curOp.y) < 8) {
+      state.curOp = null; redrawBoard(); return;
+    }
+    if (state.curOp.type === 'brush' && state.curOp.points.length < 2) {
+      state.curOp = null; redrawBoard(); return;
+    }
+    state.ops.push(state.curOp);
+    state.selectedIdx = state.ops.length - 1;
+    state.curOp = null;
+    updateSelectionUi();
+    redrawBoard();
+  });
+
+  function commitTextMark() {
+    if (textInline.style.display === 'none') return;
+    const txt = textInline.value.trim();
+    textInline.style.display = 'none';
+    if (txt && state.pendingTextPt) {
+      state.ops.push({type: 'text', color: state.color, x: state.pendingTextPt.x, y: state.pendingTextPt.y, text: txt});
+      state.selectedIdx = state.ops.length - 1;
+      updateSelectionUi();
+      redrawBoard();
+    }
+    state.pendingTextPt = null;
+  }
+  textInline.addEventListener('blur', commitTextMark);
+  textInline.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); commitTextMark(); }
+    if (e.key === 'Escape') { textInline.style.display = 'none'; state.pendingTextPt = null; }
+  });
+  const SHORTCUT_MAP = {v:'select','1':'select',r:'rect','2':'rect',a:'arrow','3':'arrow',b:'brush',p:'brush','4':'brush',t:'text','5':'text',m:'pin','6':'pin'};
+  window.addEventListener('keydown', e => {
+    if (el('editor-mask').classList.contains('hidden')) return;
+    if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      el('btn-undo').click();
+      return;
+    }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && state.selectedIdx >= 0) {
+      e.preventDefault();
+      deleteSelectedOp();
+      return;
+    }
+    if (!e.metaKey && !e.ctrlKey && !e.altKey) {
+      const k = e.key.toLowerCase();
+      if (SHORTCUT_MAP[k]) {
+        e.preventDefault();
+        selectTool(SHORTCUT_MAP[k]);
+      }
+    }
+  });
+
+  async function submitAnnotation() {
+    const content = el('editor-content').value.trim();
+    if (!content && !state.ops.length && !state.bgImg) { toast('请添加标记或填写说明'); return; }
+    const lastOp = state.ops[state.ops.length - 1];
+    const mainTool = lastOp ? lastOp.type : state.tool;
+    const mainColor = lastOp ? lastOp.color : state.color;
+    const compositeUrl = board.toDataURL('image/jpeg', 0.92);
+    const shapePayload = {baked: true, count: state.ops.length, ops: state.ops};
+    try {
+      if (state.editingId) {
+        await api('/s/' + encodeURIComponent(cfg.code) + '/annotations/' + state.editingId, 'PUT', {
+          tool_type: mainTool === 'text' ? 'pin' : mainTool,
+          color: mainColor,
+          shape: shapePayload,
+          content,
+          snapshot_data: compositeUrl
+        });
+        toast('标注已更新');
+      } else {
+        await api('/s/' + encodeURIComponent(cfg.code) + '/annotations', 'POST', {
+          author_name: cfg.recipient || '访客',
+          tool_type: mainTool === 'text' ? 'pin' : mainTool,
+          color: mainColor,
+          shape: shapePayload,
+          content,
+          snapshot_data: compositeUrl,
+          raw_snapshot_data: state.rawDataUrl || '',
+          page_label: state.pageLabel,
+          route_hash: state.routeHash,
+          viewport_w: board.width,
+          viewport_h: board.height
+        });
+        toast('备注与截图已提交');
+      }
+      exitAnnotateMode();
+      await loadAnnotations(true);
+    } catch (err) { toast(err.message || '提交失败'); }
+  }
+  el('editor-submit').onclick = submitAnnotation;
+  el('editor-content').addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') submitAnnotation();
+  });
+
+  const snapView = {zoom: 1, x: 0, y: 0, panning: false, start: null, hasImg: false};
+  function applySnapView() {
+    const st = el('snap-stage');
+    st.style.transition = snapView.panning ? 'none' : 'transform 0.08s ease-out';
+    st.style.transform = `translate(${snapView.x}px, ${snapView.y}px) scale(${snapView.zoom})`;
+    el('snap-zoom-pct').textContent = Math.round(snapView.zoom * 100) + '%';
+    el('snap-box').style.cursor = snapView.hasImg ? (snapView.panning ? 'grabbing' : 'grab') : 'default';
+  }
+  function resetSnapView() {
+    snapView.zoom = 1; snapView.x = 0; snapView.y = 0; snapView.panning = false; snapView.start = null;
+    applySnapView();
+  }
+  el('snap-zoom-out').onclick = e => { e.stopPropagation(); snapView.zoom = Number(Math.max(0.6, snapView.zoom - 0.2).toFixed(2)); applySnapView(); };
+  el('snap-zoom-in').onclick = e => { e.stopPropagation(); snapView.zoom = Number(Math.min(4, snapView.zoom + 0.2).toFixed(2)); applySnapView(); };
+  el('snap-zoom-reset').onclick = e => { e.stopPropagation(); resetSnapView(); };
+  el('snap-ctrl').addEventListener('mousedown', e => e.stopPropagation());
+  el('snap-box').addEventListener('wheel', e => {
+    if (!snapView.hasImg || (!e.metaKey && !e.ctrlKey)) return;
+    e.preventDefault();
+    const step = Math.max(-0.07, Math.min(0.07, -e.deltaY * 0.0014));
+    snapView.zoom = Number(Math.max(0.6, Math.min(4, snapView.zoom * (1 + step))).toFixed(3));
+    applySnapView();
+  }, {passive: false});
+  el('snap-box').addEventListener('mousedown', e => {
+    if (e.button !== 0 || !snapView.hasImg) return;
+    snapView.panning = true;
+    snapView.start = {x: e.clientX - snapView.x, y: e.clientY - snapView.y};
+    applySnapView();
+  });
+  window.addEventListener('mousemove', e => {
+    if (!snapView.panning || !snapView.start) return;
+    snapView.x = e.clientX - snapView.start.x;
+    snapView.y = e.clientY - snapView.start.y;
+    applySnapView();
+  });
+  window.addEventListener('mouseup', () => {
+    if (!snapView.panning) return;
+    snapView.panning = false; snapView.start = null;
+    applySnapView();
+  });
+
+  function openSnapModal(item) {
+    state.activeId = item.id;
+    renderDrawer();
+    el('snap-title').textContent = (item.is_inherited ? '历史版本标注对照 · ' : '标注详情 · ') + (item.origin_version_label || cfg.versionLabel || '');
+    const img = el('snap-img');
+    const empty = el('snap-empty');
+    const snapSvg = el('snap-svg');
+    snapSvg.innerHTML = '';
+    snapView.hasImg = Boolean(item.has_snapshot);
+    resetSnapView();
+    if (item.has_snapshot) {
+      img.src = '/s/' + encodeURIComponent(cfg.code) + '/snapshots/' + item.id + '.jpg?v=' + encodeURIComponent(item.updated_at || '');
+      img.style.display = 'block';
+      empty.style.display = 'none';
+      el('snap-ctrl').style.display = 'flex';
+    } else {
+      img.style.display = 'none';
+      empty.style.display = 'block';
+      el('snap-ctrl').style.display = 'none';
+    }
+    el('snap-badge').textContent = '备注';
+    el('snap-status').textContent = item.status === 'resolved' ? '团队已标记完成' : '待处理';
+    el('snap-status').className = 'tag ' + (item.status === 'resolved' ? 'green' : 'warn');
+    el('snap-meta').textContent = (item.author_name || '访客') + ' · ' + item.created_at;
+    el('snap-content').textContent = item.content || '（仅截图标记）';
+    const replyEl = el('snap-reply');
+    if (item.reply_note) {
+      replyEl.textContent = '团队处理说明：' + item.reply_note;
+      replyEl.style.display = 'block';
+    } else {
+      replyEl.style.display = 'none';
+    }
+    el('snap-modal').classList.remove('hidden');
+  }
+  el('snap-close').onclick = () => el('snap-modal').classList.add('hidden');
+  el('snap-modal').onclick = e => { if (e.target === el('snap-modal')) el('snap-modal').classList.add('hidden'); };
+
+  function renderDrawer() {
+    el('anno-count').textContent = String(state.annotations.length);
+    const box = el('drawer-list');
+    const list = state.annotations.filter(a => state.filter === 'all' || a.status === state.filter);
+    if (!list.length) {
+      box.innerHTML = '<div style="text-align:center;color:var(--text-3);padding:32px 12px">暂无符合条件的备注，点击上方「截图标注」即可定格画面并用框选、箭头、画笔、文字做标记。</div>';
+      return;
+    }
+    box.innerHTML = '';
+    list.forEach((item, idx) => {
+      const card = document.createElement('div');
+      card.className = 'anno-card' + (item.id === state.activeId ? ' active' : '');
+      card.onclick = () => openSnapModal(item);
+      const originTag = item.is_inherited ? `<span class="tag warn">来自 ${item.origin_version_label || '上一版'}</span>` : '';
+      const statusTag = `<span class="tag ${item.status==='resolved'?'green':'warn'}">${item.status==='resolved'?'已完成':'待处理'}</span>`;
+      const thumbHtml = item.has_snapshot ? `<div class="anno-thumb"><img src="/s/${encodeURIComponent(cfg.code)}/snapshots/${item.id}.jpg?v=${encodeURIComponent(item.updated_at||'')}" alt="缩略图"></div>` : '';
+      card.innerHTML = `
+        <div class="anno-meta">
+          <div class="anno-meta-left">
+            <span class="dot" style="background:${item.color||'#165DFF'}"></span>
+            <strong style="color:var(--text-1)">#${idx+1}</strong>
+            ${originTag}
+          </div>
+          ${statusTag}
+        </div>
+        <div class="anno-content"></div>
+        ${thumbHtml}
+        ${item.reply_note ? `<div class="anno-reply"></div>` : ''}
+        <div class="anno-ops">
+          <span>${item.author_name || '访客'} · ${item.created_at.slice(5,16)}</span>
+          <span class="op-btns" style="display:flex;gap:6px"></span>
+        </div>`;
+      const cEl = card.querySelector('.anno-content');
+      if (item.content) cEl.textContent = item.content;
+      else cEl.style.display = 'none';
+      if (item.reply_note) card.querySelector('.anno-reply').textContent = '修改说明：' + item.reply_note;
+      const ops = card.querySelector('.op-btns');
+      if (item.can_edit) {
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button'; editBtn.className = 'btn'; editBtn.textContent = '编辑';
+        editBtn.onclick = ev => { ev.stopPropagation(); enterEditMode(item); };
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button'; delBtn.className = 'btn danger'; delBtn.textContent = '删除';
+        delBtn.onclick = async ev => {
+          ev.stopPropagation();
+          if (!confirm('确认删除该条备注？')) return;
+          try {
+            await api('/s/' + encodeURIComponent(cfg.code) + '/annotations/' + item.id, 'DELETE');
+            toast('备注已删除');
+            await loadAnnotations(true);
+          } catch (err) { toast(err.message || '删除失败'); }
+        };
+        ops.appendChild(editBtn);
+        ops.appendChild(delBtn);
+      }
+      box.appendChild(card);
+    });
+  }
+
+  async function loadAnnotations(silent=false) {
+    try {
+      const res = await api('/s/' + encodeURIComponent(cfg.code) + '/annotations');
+      const items = res.items || [];
+      const digest = items.map(x => `${x.id}:${x.updated_at}:${x.status}`).join('|');
+      if (digest !== state.lastDigest) {
+        state.lastDigest = digest;
+        state.annotations = items;
+        renderDrawer();
+      }
+    } catch (err) { if (!silent) toast(err.message || '加载备注失败'); }
+  }
+
+  loadAnnotations();
+  setInterval(() => { if (!document.hidden) loadAnnotations(true); }, 5000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) loadAnnotations(true); });
+})();
+</script>
+</body>
+</html>

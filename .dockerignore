@@ -1,0 +1,10 @@
+**
+!LICENSE
+!server.py
+!admin.html
+!verify.html
+!review.html
+!hub/
+!hub/*.py
+!vendor/
+!vendor/*

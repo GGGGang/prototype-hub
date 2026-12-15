@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>原型分享 · Prototype Hub</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--color-primary:#165DFF;--color-primary-hover:#4080FF;--color-primary-active:#0E42D2;--color-primary-light:#E8F3FF;--color-bg-2:#F2F3F5;--color-border:#E5E6EB;--color-text-1:#1D2129;--color-text-2:#4E5969;--color-text-3:#86909C;--color-danger:#F53F3F}
+*{box-sizing:border-box}body{margin:0;background-color:var(--color-bg-2);background-image:radial-gradient(#C9CDD4 1px,transparent 1px);background-size:18px 18px;color:var(--color-text-1);font:14px/1.5715 Inter,-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;min-height:100vh;display:grid;place-items:center;padding:24px}main{width:min(100%,420px);padding:28px;background:#fff;border:1px solid var(--color-border);border-radius:8px;box-shadow:0 4px 10px rgba(0,0,0,.08)}.brand{display:inline-flex;align-items:center;color:var(--color-primary);background:var(--color-primary-light);padding:4px 10px;border-radius:4px;font-size:12px;font-weight:600}h1{font-size:20px;font-weight:600;margin:12px 0 6px;overflow-wrap:anywhere;color:var(--color-text-1)}p{margin:0 0 18px;color:var(--color-text-3);font-size:13px}label{display:block;margin-bottom:6px;font-size:13px;font-weight:500;color:var(--color-text-2)}input,button{width:100%;font:inherit;border-radius:6px;padding:8px 12px;transition:all .18s cubic-bezier(0.34,0.69,0.1,1)}input{border:1px solid var(--color-border);background:var(--color-bg-2);color:var(--color-text-1)}input:focus{outline:none;background:#fff;border-color:var(--color-primary);box-shadow:0 0 0 2px rgba(22,93,255,.15)}button{background:var(--color-primary);color:#fff;border:0;margin-top:12px;font-weight:500;cursor:pointer}button:hover:not(:disabled){background:var(--color-primary-hover)}button:active:not(:disabled){background:var(--color-primary-active)}button:disabled{opacity:.55;cursor:not-allowed}#message{margin:10px 0 0;color:var(--color-danger);font-size:13px}#message:empty{display:none}[hidden]{display:none}
+</style></head><body><main>
+<div class="brand">原型分享平台</div><h1 id="title">原型分享</h1><p id="description"></p>
+<form id="verify" hidden><label for="passcode">分享码</label><input id="passcode" type="password" autocomplete="off" required maxlength="120"><button>验证并进入原型</button><p id="message" role="alert"></p></form>
+</main><script type="application/json" id="verify-state">__VERIFY_STATE__</script><script>
+const state = JSON.parse(document.getElementById('verify-state').textContent);
+const form = document.getElementById('verify');
+const input = document.getElementById('passcode');
+const button = form.querySelector('button');
+const message = document.getElementById('message');
+document.getElementById('title').textContent = state.blocked ? '分享链接不可用' : state.title;
+document.getElementById('description').textContent = state.blocked ? state.statusMsg :
+  (state.recipient ? state.recipient + '，请输入分享码查看此原型。' : '请输入分享码查看此原型。');
+if (!state.blocked) { form.hidden = false; input.focus(); }
+form.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (button.disabled) return;
+  button.disabled = true;
+  message.textContent = '';
+  try {
+    const response = await fetch('/s/' + encodeURIComponent(state.code) + '/verify', {
+      method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({passcode:input.value})
+    });
+    const result = await response.json();
+    if (response.ok && result.ok) { location.reload(); return; }
+    const wait = Number(response.headers.get('Retry-After'));
+    if (response.status === 429 && wait > 0) {
+      const deadline = Date.now() + wait * 1000;
+      const tick = () => {
+        const remaining = Math.max(0,Math.ceil((deadline-Date.now())/1000));
+        message.textContent = remaining ? '尝试次数过多，请在 ' + remaining + ' 秒后重试。' : '现在可以重新验证。';
+        if (remaining) setTimeout(tick, 1000); else button.disabled = false;
+      };
+      tick();
+      return;
+    }
+    message.textContent = result.message || '验证失败，请重试。';
+  } catch {
+    message.textContent = '暂时无法连接，请重试。';
+  }
+  button.disabled = false;
+});
+</script></body></html>

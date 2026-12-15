@@ -1,0 +1,449 @@
+"""Loopback integration tests. No database or uploads are written to the checkout."""
+
+import base64
+import http.cookiejar
+import json
+import os
+from pathlib import Path
+import re
+import tempfile
+import threading
+import time
+import unittest
+from unittest.mock import patch
+from urllib.error import HTTPError
+from urllib.request import HTTPCookieProcessor, Request, build_opener
+
+import server
+
+
+class HubTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.storage = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.storage.cleanup)
+        server.DATA_DIR = server.Path(cls.storage.name)
+        server.UPLOADS_DIR = server.DATA_DIR / "uploads"
+        server.SNAPSHOTS_DIR = server.DATA_DIR / "snapshots"
+        server.DB_PATH = server.DATA_DIR / "hub.db"
+        server.SECRET_FILE = server.DATA_DIR / ".secret_key"
+        server.LOCK_SECONDS = 1
+        previous = os.environ.get("HUB_ADMIN_PASSWORD")
+        os.environ["HUB_ADMIN_PASSWORD"] = "test-admin-password"
+        try:
+            server.init_db()
+        finally:
+            if previous is None:
+                os.environ.pop("HUB_ADMIN_PASSWORD")
+            else:
+                os.environ["HUB_ADMIN_PASSWORD"] = previous
+
+        cls.httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.HubHandler)
+        cls.httpd.secret_key = server.get_secret_key()
+        cls.thread = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
+        cls.thread.start()
+        cls.addClassCleanup(cls.httpd.server_close)
+        cls.addClassCleanup(cls.httpd.shutdown)
+        cls.url = "http://127.0.0.1:" + str(cls.httpd.server_port)
+
+    @staticmethod
+    def client():
+        return build_opener(HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+    def request(self, client, path, method="GET", data=None, status=200, bearer=None):
+        headers = {"Content-Type": "application/json"}
+        if bearer:
+            headers["Authorization"] = "Bearer " + bearer
+        body = None if data is None else json.dumps(data).encode()
+        req = Request(self.url + path, data=body, headers=headers, method=method)
+        try:
+            reply = client.open(req, timeout=5)
+        except HTTPError as error:
+            reply = error
+        with reply:
+            content = reply.read().decode()
+            self.assertEqual(reply.code, status, content[:500])
+            if reply.headers.get_content_type() == "application/json":
+                content = json.loads(content)
+            return content, reply.headers
+
+    def test_publish_share_and_audit(self):
+        admin, member, visitor = (self.client() for _ in range(3))
+        self.assertIn("原型分享平台", self.request(visitor, "/admin")[0])
+        self.assertIn("Vue.js v2", self.request(visitor, "/assets/libs.js")[0])
+        user = self.request(admin, "/api/auth/login", "POST",
+                            {"username":"admin", "password":"test-admin-password"})[0]["user"]
+        self.request(admin, "/api/settings/smtp", "PUT", {"enabled":False, "host":""})
+        self.request(admin, "/api/users", "POST", {"username":"tester","password":"member-password"}, status=400)
+        self.request(admin, "/api/users", "POST", {
+            "username":"tester", "password":"member-password", "email":"initial@example.test", "is_active":True,
+        })
+        self.request(member, "/api/auth/login", "POST", {"username":"tester","password":"member-password"})
+        self.request(visitor, "/api/auth/email", "PUT", {"email":"visitor@example.test"}, status=401)
+        self.request(member, "/api/auth/email", "PUT", {"email":"invalid"}, status=400)
+        self.request(member, "/api/auth/email", "PUT", {"email":"changed@example.test","id":user["id"]})
+        self.assertEqual(self.request(member, "/api/auth/me")[0]["user"]["email"], "changed@example.test")
+        self.assertFalse(self.request(admin, "/api/auth/me")[0]["user"]["email"])
+        self.request(member, "/api/users", status=403)
+        self.request(member, "/api/settings/smtp", status=403)
+        self.request(admin, "/api/settings/smtp", "PUT", {
+            "enabled":True, "host":"smtp.example.test", "port":465, "use_ssl":True,
+            "username":"sender@example.test", "password":"test-only-credential",
+        })
+        smtp = self.request(admin, "/api/settings/smtp")[0]["config"]
+        self.assertTrue(smtp["password_set"])
+        self.assertEqual(smtp["password"], "")
+        pid = self.request(admin, "/api/projects", "POST", {"name":"测试项目","slug":"test-hub"})[0]["id"]
+        sample = {
+            "projectSlug":"test-hub",
+            "html":'<html><body>PROTECTED_SAMPLE<script>const closing = "</body>";</script></body></html>',
+            "setLive":True,
+        }
+        # 未填写版本说明不允许发布
+        self.request(visitor, "/api/publish","POST",sample,bearer=user["api_token"],status=400)
+        sample["changelog"] = "首次发布说明"
+        first = self.request(visitor, "/api/publish","POST",sample,bearer=user["api_token"])[0]["version"]
+        self.assertEqual(first["label"], "1.0.0")
+        duplicate = self.request(admin, "/api/publish","POST",sample)[0]
+        self.assertTrue(duplicate["deduplicated"])
+        self.assertTrue(duplicate["is_live"])
+        self.assertEqual(first["id"], duplicate["version"]["id"])
+        first_url = f"/api/versions/{first['id']}"
+        self.request(admin, first_url, "PUT", {"label":"1.0.0","is_milestone":True,"changelog":"验收"})
+        sample["html"] = "<html><body>NEW_VERSION</body></html>"
+        sample["changelog"] = "第二版更新说明"
+        # 新版本号不大于 1.0.0 时应被拒绝
+        self.request(admin, "/api/publish","POST",{**sample,"label":"1.0.0"},status=400)
+        self.request(admin, "/api/publish","POST",{**sample,"label":"0.9.9"},status=400)
+        # 不传 label 时自动递增为 1.0.1
+        second = self.request(admin, "/api/publish","POST",sample)[0]["version"]
+        self.assertEqual(second["label"], "1.0.1")
+        self.request(admin, first_url, "DELETE", status=400)
+        # 线上版本 second 不可直接删除，关闭线上开关后删除应成功，且 live_version_id 保持为 first
+        self.request(admin, f"/api/versions/{second['id']}", "DELETE", status=400)
+        self.request(admin, f"/api/versions/{second['id']}/set-live", "POST", {"is_live": False})
+        self.request(admin, f"/api/versions/{second['id']}", "DELETE")
+        projects_after = self.request(admin, "/api/projects")[0]["items"]
+        self.assertEqual(projects_after[0]["live_version_id"], first["id"])
+        # 重新发布 second 并验证多版本同时在线
+        second = self.request(admin, "/api/publish","POST",sample)[0]["version"]
+        self.request(admin, first_url + "/set-live", "POST", {"is_live": True})
+        vers_now = self.request(admin, f"/api/projects/{pid}/versions")[0]["items"]
+        self.assertEqual(sum(1 for v in vers_now if v["is_live"]), 2)
+        preview, headers = self.request(admin, first_url + "/preview")
+        self.assertIn("PROTECTED_SAMPLE", preview)
+        self.assertIn("sandbox", headers["Content-Security-Policy"])
+
+        # 分享必须选择具体的线上版本
+        self.request(admin,"/api/shares","POST",{"project_id":pid,"recipient":"验收人"},status=400)
+        share = self.request(admin,"/api/shares","POST",{
+            "project_id":pid,"version_id":first["id"],"recipient":"验收人","passcode":"DEMO","max_views":1})[0]["item"]
+        path = "/s/" + share["code"]
+        # 平台已登录用户预览分享链接不计入访问次数与操作记录
+        self.request(admin, path+"/verify", "POST", {"passcode":"DEMO"})
+        self.assertIn("/raw", self.request(admin, path)[0])
+        self.assertIn("PROTECTED_SAMPLE", self.request(admin, path+"/raw")[0])
+        self.assertEqual(self.request(admin, "/api/shares")[0]["items"][0]["view_count"], 0)
+        self.assertEqual(self.request(admin, "/api/logs")[0]["items"], [])
+        landing = self.request(visitor, path)[0]
+        self.assertIn("验证并进入原型", landing)
+        self.assertNotIn("PROTECTED_SAMPLE", landing)
+        for _ in range(4):
+            self.request(visitor, path+"/verify","POST",{"passcode":"wrong"},status=401)
+        _, headers = self.request(visitor, path+"/verify","POST",{"passcode":"wrong"},status=429)
+        self.assertTrue(headers["Retry-After"])
+        self.request(visitor, path+"/verify","POST",{"passcode":"DEMO"},status=429)
+        time.sleep(1.1)
+        self.request(visitor, path+"/verify","POST",{"passcode":"DEMO"})
+        viewed = self.request(visitor, path)[0]
+        self.assertIn("/raw", viewed)
+        rt = re.search(r'"rawToken":\s*"([^"]+)"', viewed).group(1)
+        raw_html = self.request(visitor, path + "/raw?rt=" + rt)[0]
+        self.assertIn("PROTECTED_SAMPLE", raw_html)
+        self.assertIn('data-hub-watermark="验收人', raw_html)
+        self.assertIn('const closing = "</body>";</script><div data-hub-watermark=', raw_html)
+        self.request(visitor, path, status=403)
+        share_url = "/api/shares/" + str(share["id"])
+        self.request(member, share_url, "PUT", {"is_active":False}, status=403)
+        self.request(admin, share_url, "PUT", {"is_active":False})
+        self.assertIn("设为失效", self.request(visitor, path,status=403)[0])
+        self.assertNotIn(share["id"], [row["id"] for row in self.request(member,"/api/shares")[0]["items"]])
+        events = {row["event"] for row in self.request(admin,"/api/logs")[0]["items"]}
+        self.assertTrue({"VERIFY_OK","VIEW_HTML","BLOCKED","VERIFY_FAIL"} <= events)
+        self.request(admin, f"/api/versions/{second['id']}/set-live", "POST", {"is_live": False})
+        self.request(admin, f"/api/versions/{second['id']}", "DELETE")
+        self.request(admin, f"/api/projects/{pid}", "PUT", {"name":"二期重命名","slug":"demo-renamed","description":"更新说明"})
+        self.assertIn("PROTECTED_SAMPLE", self.request(admin, first_url + "/preview")[0])
+        # 线上版本存在或未归档时禁止删除项目；先归档且关闭线上开关后允许删除
+        self.request(admin, f"/api/projects/{pid}", "DELETE", status=400)
+        self.request(admin, first_url + "/set-live", "POST", {"is_live": False})
+        self.request(admin, f"/api/projects/{pid}", "DELETE", status=400)
+        self.request(admin, f"/api/projects/{pid}/archive", "POST", {"is_archived": True})
+        self.request(admin, f"/api/projects/{pid}", "DELETE")
+        self.assertEqual(self.request(admin, "/api/projects")[0]["items"], [])
+
+    def test_email_login_and_trusted_device(self):
+        admin, device, other = (self.client() for _ in range(3))
+        self.request(admin, "/api/auth/login", "POST", {"username":"admin","password":"test-admin-password"})
+        self.request(admin, "/api/settings/smtp", "PUT", {"enabled":True,"host":"smtp.example.test"})
+        self.request(admin, "/api/users", "POST", {
+            "username":"email-tester","password":"member-password","email":"member@example.test","is_active":True,
+        })
+        login = "/api/auth/email-login"
+        # 1. 邮箱验证码登录：仅传 email，无需 username
+        credentials = {"email":"member@example.test","trustDevice":True}
+        self.request(device, login, "POST", credentials, status=401)
+        # 2. 非信任设备使用账号密码登录（已启用 SMTP 且绑定邮箱），未带验证码应被拒绝
+        self.request(device, "/api/auth/login", "POST", {"username":"email-tester","password":"member-password"}, status=401)
+        with patch.object(server, "send_email_async") as send:
+            for _ in range(2):
+                self.request(device, "/api/auth/login-code", "POST", credentials)
+            send.assert_called_once()
+            _, recipients, _, message = send.call_args.args
+            self.assertEqual(recipients, ["member@example.test"])
+        credentials["code"] = re.search(r"[0-9]{6}", message).group()
+        _, headers = self.request(device, login, "POST", credentials)
+        self.assertTrue(any("hub_trusted_device=" in cookie and "Max-Age=1296000" in cookie
+                            for cookie in headers.get_all("Set-Cookie")))
+        self.request(other, login, "POST", credentials, status=401)
+        self.request(device, "/api/auth/logout", "POST")
+        credentials.pop("code")
+        self.request(other, login, "POST", credentials, status=401)
+        # 3. 15 天信任设备期内，邮箱登录与账号密码登录均可免邮箱验证码
+        self.request(device, login, "POST", credentials)
+        self.request(device, "/api/auth/logout", "POST")
+        self.request(device, "/api/auth/login", "POST", {"username":"email-tester","password":"member-password"})
+        # 4. 修改邮箱后，原信任设备免认证失效
+        self.request(device, "/api/auth/email", "PUT", {"email":"replacement@example.test"})
+        self.request(device, "/api/auth/logout", "POST")
+        self.request(device, login, "POST", {"email":"replacement@example.test"}, status=401)
+        self.request(device, "/api/auth/login", "POST", {"username":"email-tester","password":"member-password"}, status=401)
+
+    def test_project_members_notify_and_system_logs(self):
+        admin, owner_c, member_c, outsider_c = (self.client() for _ in range(4))
+        self.request(admin, "/api/auth/login", "POST", {"username":"admin","password":"test-admin-password"})
+        self.request(admin, "/api/settings/smtp", "PUT", {"enabled":False, "host":""})
+        owner_id = self.request(admin, "/api/users", "POST", {
+            "username":"proj-owner","display_name":"主负责人甲","password":"member-password","email":"owner@example.test","is_active":True,
+        })[0]["id"]
+        member_id = self.request(admin, "/api/users", "POST", {
+            "username":"proj-member","display_name":"组员乙","password":"member-password","email":"member2@example.test","is_active":True,
+        })[0]["id"]
+        self.request(admin, "/api/users", "POST", {
+            "username":"proj-outsider","display_name":"无关人员丙","password":"member-password","email":"outsider@example.test","is_active":True,
+        })
+        self.request(owner_c, "/api/auth/login", "POST", {"username":"proj-owner","password":"member-password"})
+        self.request(member_c, "/api/auth/login", "POST", {"username":"proj-member","password":"member-password"})
+        self.request(outsider_c, "/api/auth/login", "POST", {"username":"proj-outsider","password":"member-password"})
+        # 开启 SMTP 用于验证成员操作通知主负责人
+        self.request(admin, "/api/settings/smtp", "PUT", {"enabled":True, "host":"smtp.example.test"})
+
+        pid = self.request(owner_c, "/api/projects", "POST", {
+            "name":"权限测试项目", "slug":"perm-demo", "member_ids":[member_id],
+        })[0]["id"]
+        # 非项目组成员不可见、不可发布、不可管理
+        self.assertEqual(self.request(outsider_c, "/api/projects")[0]["items"], [])
+        self.request(outsider_c, f"/api/projects/{pid}/versions", status=403)
+        self.request(outsider_c, "/api/publish", "POST", {
+            "projectSlug":"perm-demo", "html":"<html><body>OUTSIDER</body></html>", "changelog":"越权",
+        }, status=403)
+
+        # 组员不可编辑/删除项目，不可修改主负责人
+        self.request(member_c, f"/api/projects/{pid}", "PUT", {"name":"组员改名","slug":"perm-demo"}, status=403)
+        self.request(member_c, f"/api/projects/{pid}", "DELETE", status=403)
+        self.request(owner_c, f"/api/projects/{pid}", "PUT", {"name":"主改名","slug":"perm-demo","owner_id":member_id}, status=403)
+
+        # 组员发布版本应成功，且邮件通知主负责人
+        with patch.object(server, "send_email_async") as send:
+            ver = self.request(member_c, "/api/publish", "POST", {
+                "projectSlug":"perm-demo", "html":"<html><body>MEMBER_VER</body></html>", "changelog":"组员发布",
+            })[0]["version"]
+            send.assert_called_once()
+            _, recipients, subject, _ = send.call_args.args
+            self.assertEqual(recipients, ["owner@example.test"])
+            self.assertIn("权限测试项目", subject)
+
+        # 主负责人自己操作不发邮件给自己
+        with patch.object(server, "send_email_async") as send:
+            self.request(owner_c, f"/api/versions/{ver['id']}", "PUT", {"label":"1.0.0","changelog":"主负责人完善说明"})
+            send.assert_not_called()
+
+        # 管理员可修改项目主负责人，移交后原主负责人自动保留为组员
+        self.request(admin, f"/api/projects/{pid}", "PUT", {
+            "name":"移交后项目", "slug":"perm-demo", "owner_id":member_id,
+        })
+        member_projects = self.request(member_c, "/api/projects")[0]["items"]
+        self.assertEqual(member_projects[0]["owner_id"], member_id)
+        self.assertIn(owner_id, member_projects[0]["member_ids"])
+        self.assertTrue(member_projects[0]["can_manage"])
+
+        # 系统日志：管理员和组内成员可见，无关人员不可见本项目日志
+        admin_actions = {row["action"] for row in self.request(admin, "/api/system-logs")[0]["items"]}
+        self.assertTrue({"PROJECT_CREATE", "VERSION_PUBLISH", "VERSION_UPDATE", "PROJECT_UPDATE"} <= admin_actions)
+        outsider_logs = [row for row in self.request(outsider_c, "/api/system-logs")[0]["items"] if row["project_id"] == pid]
+        self.assertEqual(outsider_logs, [])
+
+        # 清理：先关闭线上（自动失效关联分享）并归档，普通主负责人不可删，管理员导出 ZIP 后彻底删除
+        self.request(member_c, f"/api/projects/{pid}/archive", "POST", {"is_archived":True}, status=400)
+        self.request(member_c, f"/api/versions/{ver['id']}/set-live", "POST", {"is_live":False})
+        self.request(member_c, f"/api/projects/{pid}/archive", "POST", {"is_archived":True})
+        # 归档后不可再发布版本
+        self.request(member_c, "/api/publish", "POST", {
+            "projectSlug":"perm-demo", "html":"<html><body>ARCHIVED</body></html>", "changelog":"归档后",
+        }, status=400)
+        self.assertTrue(any(row["project_archived"] == 1 and row["project_id"] == pid for row in self.request(admin, "/api/system-logs")[0]["items"]))
+        # 归档后可撤销归档，且系统日志记录 PROJECT_RESTORE，再重新归档用于删除测试
+        self.request(member_c, f"/api/projects/{pid}/archive", "POST", {"is_archived":False})
+        self.assertTrue(any(row["action"] == "PROJECT_RESTORE" and row["project_id"] == pid for row in self.request(admin, "/api/system-logs")[0]["items"]))
+        self.request(member_c, f"/api/projects/{pid}/archive", "POST", {"is_archived":True})
+        # 普通主负责人无权删除归档项目，管理员可导出 ZIP 备份并彻底删除
+        self.request(member_c, f"/api/projects/{pid}", "DELETE", status=403)
+        zip_req = Request(self.url + f"/api/projects/{pid}/export", method="GET")
+        with admin.open(zip_req, timeout=5) as zresp:
+            self.assertEqual(zresp.code, 200)
+            self.assertEqual(zresp.headers.get_content_type(), "application/zip")
+            zbytes = zresp.read()
+            self.assertTrue(zbytes.startswith(b"PK"))
+        self.request(admin, f"/api/projects/{pid}", "DELETE")
+        self.assertEqual([row for row in self.request(admin, "/api/system-logs")[0]["items"] if row["project_id"] == pid], [])
+
+        # 个人资料修改（用户名、登录账号、邮箱）
+        prof = self.request(member_c, "/api/auth/profile", "PUT", {
+            "username":"proj-member-new", "display_name":"新组员乙", "email":"member-new@example.test",
+        })[0]["user"]
+        self.assertEqual(prof["username"], "proj-member-new")
+        self.assertEqual(prof["display_name"], "新组员乙")
+
+        # 初始系统管理员不可删除，子管理员与普通成员可被删除
+        sub_admin_id = self.request(admin, "/api/users", "POST", {
+            "username":"sub-admin", "display_name":"子管理员", "role":"admin", "password":"member-password", "email":"sub@example.test",
+        })[0]["id"]
+        self.request(admin, "/api/users/1", "DELETE", status=400)
+        self.request(admin, f"/api/users/{sub_admin_id}", "DELETE")
+        self.request(admin, f"/api/users/{member_id}", "DELETE")
+
+        # 测试系统默认密码、FRP对外地址、新建默认无效、激活邮件与首次强制改密
+        self.request(admin, "/api/settings/system", "PUT", {
+            "default_password": "Init@2026", "public_base_url": "https://frp.example.test:8443/",
+        })
+        sys_cfg = self.request(admin, "/api/settings/system")[0]["config"]
+        self.assertEqual(sys_cfg["public_base_url"], "https://frp.example.test:8443")
+        new_uid = self.request(admin, "/api/users", "POST", {
+            "username":"new-invitee", "display_name":"新受邀人", "email":"invitee@example.test",
+        })[0]["id"]
+        new_c = self.client()
+        # 未激活前不能登录
+        self.request(new_c, "/api/auth/login", "POST", {"username":"new-invitee","password":"Init@2026"}, status=401)
+        with patch.object(server, "send_email_async") as send:
+            self.request(admin, f"/api/users/{new_uid}", "PUT", {"is_active":True, "send_activation_email":True})
+            send.assert_called_once()
+            _, recipients, subject, body = send.call_args.args
+            self.assertEqual(recipients, ["invitee@example.test"])
+            self.assertIn("激活", subject)
+            self.assertIn("https://frp.example.test:8443/admin", body)
+            self.assertIn("Init@2026", body)
+        with patch.object(server, "send_email_async") as send_code:
+            self.request(new_c, "/api/auth/login-code", "POST", {"username":"new-invitee"})
+            code = re.search(r"[0-9]{6}", send_code.call_args.args[3]).group()
+        logged = self.request(new_c, "/api/auth/login", "POST", {"username":"new-invitee","password":"Init@2026","code":code,"trustDevice":True})[0]["user"]
+        self.assertTrue(logged["must_change_password"])
+        self.request(new_c, "/api/auth/password", "POST", {"oldPassword":"Init@2026","newPassword":"Init@2026"}, status=400)
+        self.request(new_c, "/api/auth/password", "POST", {"oldPassword":"Init@2026","newPassword":"Custom@2026"})
+        self.assertFalse(self.request(new_c, "/api/auth/me")[0]["user"]["must_change_password"])
+        with patch.object(server, "send_email_async") as send_reset:
+            self.request(admin, f"/api/users/{new_uid}", "PUT", {"use_default_password":True, "send_reset_email":True})
+            send_reset.assert_called_once()
+            _, recipients, subject, body = send_reset.call_args.args
+            html_body = send_reset.call_args.kwargs.get("html_body", "")
+            self.assertEqual(recipients, ["invitee@example.test"])
+            self.assertIn("密码重置", subject)
+            self.assertIn("https://frp.example.test:8443/admin", body)
+            self.assertIn("Init@2026", body)
+            self.assertIn("#165DFF", html_body)
+            self.assertIn("Init@2026", html_body)
+        self.assertTrue(self.request(new_c, "/api/auth/me")[0]["user"]["must_change_password"])
+        self.request(admin, f"/api/users/{new_uid}", "DELETE")
+
+    def test_review_annotations_snapshot_digest_and_cross_version(self):
+        admin = self.client()
+        self.request(admin, "/api/auth/login", "POST", {"username":"admin","password":"test-admin-password"})
+        self.request(admin, "/api/settings/smtp", "PUT", {
+            "enabled":True,"host":"smtp.example.test","port":465,"use_ssl":True,
+            "username":"bot@example.test","password":"secret","from_addr":"bot@example.test","to_addrs":"",
+        })
+        self.request(admin, "/api/auth/email", "PUT", {"email":"owner-anno@example.test"})
+        pid = self.request(admin, "/api/projects", "POST", {"name":"标注项目","slug":"anno-demo"})[0]["id"]
+        v1 = self.request(admin, "/api/publish", "POST", {
+            "projectSlug":"anno-demo","versionLabel":"1.0.0","html":"<html><body><h1>V1</h1></body></html>","changelog":"初始版","setLive":True,
+        })[0]["version"]
+        s1 = self.request(admin, "/api/shares", "POST", {
+            "project_id":pid,"version_id":v1["id"],"recipient":"客户A","passcode":"1234",
+        })[0]["item"]
+        self.assertEqual(s1["carry_history_mode"], "all")
+        visitor = self.client()
+        self.request(visitor, f"/s/{s1['code']}/verify", "POST", {"passcode":"1234"})
+        # 1x1 合法 JPEG Base64 快照
+        fake_jpg = "data:image/jpeg;base64," + base64.b64encode(b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xd9").decode()
+        with patch.object(server, "ANNOTATE_DIGEST_DELAY", 0.05), patch.object(server, "send_email_async") as send_mail:
+            a1 = self.request(visitor, f"/s/{s1['code']}/annotations", "POST", {
+                "tool_type":"rect","color":"#F53F3F","shape":{"x":10,"y":20,"w":30,"h":15},
+                "content":"按钮颜色太淡","snapshot_data":fake_jpg,"page_label":"首页看板",
+            })[0]["item"]
+            a2 = self.request(visitor, f"/s/{s1['code']}/annotations", "POST", {
+                "tool_type":"brush","color":"#165DFF","shape":{"points":[[5,5],[15,20]]},
+                "content":"这里对齐偏移","page_label":"详情弹窗",
+            })[0]["item"]
+            time.sleep(0.18)
+            send_mail.assert_called_once()
+            _, recipients, subject, body = send_mail.call_args.args
+            self.assertEqual(recipients, ["owner-anno@example.test"])
+            self.assertIn("2 条", subject)
+            self.assertIn("按钮颜色太淡", body)
+            self.assertIn("这里对齐偏移", body)
+        # 访客可读取快照、修改与删除未完成备注
+        with visitor.open(self.url + f"/s/{s1['code']}/snapshots/{a1['id']}.jpg", timeout=5) as snap_resp:
+            self.assertEqual(snap_resp.code, 200)
+            self.assertTrue(snap_resp.read().startswith(b"\xff\xd8\xff"))
+        self.request(visitor, f"/s/{s1['code']}/annotations/{a2['id']}", "PUT", {"content":"对齐已补充说明"})
+        # 团队标记 a1 为已完成（附带客户回复与内部说明），随后访客不可删除或修改 a1，且不可见 internal_note；a2 允许访客删除
+        self.request(admin, f"/api/annotations/{a1['id']}", "PUT", {"status":"resolved","reply_note":"已在 1.0.1 加深","internal_note":"仅内部可见说明"})
+        visitor_list = self.request(visitor, f"/s/{s1['code']}/annotations")[0]["items"]
+        self.assertEqual([x["reply_note"] for x in visitor_list if x["id"] == a1["id"]][0], "已在 1.0.1 加深")
+        self.assertNotIn("internal_note", [x for x in visitor_list if x["id"] == a1["id"]][0])
+        self.request(visitor, f"/s/{s1['code']}/annotations/{a1['id']}", "DELETE", status=403)
+        self.request(visitor, f"/s/{s1['code']}/annotations/{a1['id']}", "PUT", {"content":"篡改"}, status=403)
+        # 再新增一条 open 标注 a3 用于测试跨版本继承，同时删除 a2
+        self.request(visitor, f"/s/{s1['code']}/annotations/{a2['id']}", "DELETE")
+        with patch.object(server, "ANNOTATE_DIGEST_DELAY", 0.05), patch.object(server, "send_email_async"):
+            a3 = self.request(visitor, f"/s/{s1['code']}/annotations", "POST", {
+                "tool_type":"pin","color":"#FF7D00","shape":{"x":50,"y":50},"content":"待下一版确认字段",
+            })[0]["item"]
+            time.sleep(0.12)
+        # 失效 s1 并发布新版本 v2，新建 s2 默认沿用全部历史批注（a1、a3 均继承），切为 none 后仅看当前版本
+        self.request(admin, f"/api/shares/{s1['id']}", "PUT", {"is_active":False})
+        self.request(admin, f"/api/versions/{v1['id']}/set-live", "POST", {"is_live":False})
+        v2 = self.request(admin, "/api/publish", "POST", {
+            "projectSlug":"anno-demo","versionLabel":"1.0.1","html":"<html><body><h1>V2</h1></body></html>","changelog":"修复样式","setLive":True,
+        })[0]["version"]
+        s2 = self.request(admin, "/api/shares", "POST", {
+            "project_id":pid,"version_id":v2["id"],"recipient":"客户A","passcode":"5678",
+        })[0]["item"]
+        v2_visitor = self.client()
+        self.request(v2_visitor, f"/s/{s2['code']}/verify", "POST", {"passcode":"5678"})
+        inherited = self.request(v2_visitor, f"/s/{s2['code']}/annotations")[0]["items"]
+        self.assertEqual([x["id"] for x in inherited], [a1["id"], a3["id"]])
+        self.assertTrue(all(x["is_inherited"] and not x["can_edit"] for x in inherited))
+        self.request(admin, f"/api/shares/{s2['id']}", "PUT", {"carry_history_mode":"none"})
+        self.assertEqual(self.request(v2_visitor, f"/s/{s2['code']}/annotations")[0]["items"], [])
+        # 清理测试数据：关闭线上并归档后删除项目，校验快照文件一并清理
+        snap_path = Path(self.storage.name) / "snapshots" / f"{a1['id']}.jpg"
+        self.assertTrue(snap_path.exists())
+        self.request(admin, f"/api/shares/{s2['id']}", "PUT", {"is_active":False})
+        self.request(admin, f"/api/versions/{v2['id']}/set-live", "POST", {"is_live":False})
+        self.request(admin, f"/api/projects/{pid}/archive", "POST", {"is_archived":True})
+        self.request(admin, f"/api/projects/{pid}", "DELETE")
+        self.assertFalse(snap_path.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

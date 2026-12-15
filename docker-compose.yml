@@ -1,0 +1,16 @@
+services:
+  hub:
+    build:
+      context: .
+    restart: unless-stopped
+    environment:
+      HUB_ADMIN_PASSWORD: ${HUB_ADMIN_PASSWORD:?Set HUB_ADMIN_PASSWORD in .env}
+      HUB_SECRET_KEY: ${HUB_SECRET_KEY:?Set HUB_SECRET_KEY in .env}
+      HUB_COOKIE_SECURE: ${HUB_COOKIE_SECURE:-0}
+      HUB_TRUST_PROXY: ${HUB_TRUST_PROXY:-0}
+    ports:
+      - "127.0.0.1:${HUB_PORT:-8800}:8800"
+    volumes:
+      - hub-data:/app/data
+volumes:
+  hub-data:
