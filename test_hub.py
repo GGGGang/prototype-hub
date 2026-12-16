@@ -100,9 +100,10 @@ class HubTest(unittest.TestCase):
             "setLive":True,
         }
         # 未填写版本说明不允许发布
-        self.request(visitor, "/api/publish","POST",sample,bearer=user["api_token"],status=400)
+        tok = self.request(admin, "/api/tokens", "POST", {"name":"test"})[0]["token"]
+        self.request(visitor, "/api/publish","POST",sample,bearer=tok,status=400)
         sample["changelog"] = "首次发布说明"
-        first = self.request(visitor, "/api/publish","POST",sample,bearer=user["api_token"])[0]["version"]
+        first = self.request(visitor, "/api/publish","POST",sample,bearer=tok)[0]["version"]
         self.assertEqual(first["label"], "1.0.0")
         duplicate = self.request(admin, "/api/publish","POST",sample)[0]
         self.assertTrue(duplicate["deduplicated"])

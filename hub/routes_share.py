@@ -217,7 +217,8 @@ class ShareRoutesMixin:
 
             proto_html = (cfg.DATA_DIR / ver["file_path"]).read_text(encoding="utf-8")
             if share_d["inject_watermark"]:
-                proto_html = inj.inject_recipient_watermark(proto_html, share_d["recipient"], ver_tag)
+                wm_text = (share_d.get("watermark_text") or "").strip() or share_d["recipient"]
+                proto_html = inj.inject_recipient_watermark(proto_html, wm_text, ver_tag)
             track_token = cfg.sign_value(f"{share_d['id']}:{ver['id']}:{int(time.time())+86400}", self.server.secret_key)
             proto_html = inj.inject_activity_tracker(proto_html, code, track_token)
             self._send_html(HTTPStatus.OK, proto_html, {"Content-Security-Policy": "sandbox allow-scripts allow-downloads allow-modals"})

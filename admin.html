@@ -1225,7 +1225,7 @@ new Vue({
     },
     mcpConfigText(){
       const origin=window.location.origin;
-      const tok=this.createdTokenPlain||(this.user&&this.user.api_token)||'<你的API_Token>';
+      const tok=this.createdTokenPlain||'<你的API_Token>';
       return JSON.stringify({
         mcpServers:{
           'prototype-hub':{
@@ -1238,7 +1238,7 @@ new Vue({
     },
     cliConfigCmd(){
       const origin=window.location.origin;
-      const tok=this.createdTokenPlain||(this.user&&this.user.api_token)||'<你的API_Token>';
+      const tok=this.createdTokenPlain||'<你的API_Token>';
       return [
         `# 1. 配置平台地址与 Token`,
         `python3 hub_cli.py config --url ${origin} --token ${tok}`,
@@ -1278,7 +1278,8 @@ new Vue({
           field('passcode','分享码','text',{when:'require_passcode',placeholder:'留空自动生成 4 位',maxlength:120}),
           field('expires_hours','有效期','select',{options:expireOpts}),
           field('max_views','最大访问次数（0 为不限）','number',{min:0}),
-          field('inject_watermark','显示接收人水印','checkbox'),field('notify_email','访问时提醒组成员','checkbox'),
+          field('inject_watermark','显示接收人水印','checkbox'),
+          field('watermark_text','自定义水印文字','text',{when:'inject_watermark',maxlength:100,placeholder:'留空则默认显示接收人'}),field('notify_email','访问时提醒组成员','checkbox'),
           field('allow_annotations','允许客户在线标记与备注','checkbox'),
           field('carry_history_mode','沿用历史版本标注','select',{when:'allow_annotations',options:[['all','沿用全部批注'],['none','仅看当前版本']]})
         ];
@@ -1542,8 +1543,8 @@ new Vue({
         upload:{verMajor:nextT[0],verMinor:nextT[1],verPatch:nextT[2],changelog:'',tags:'',setLive:true},
         version:{verMajor:editT[0],verMinor:editT[1],verPatch:editT[2],changelog:row.changelog||'',tags:this.parseTagList(row).join(',')},
         share:row.id
-          ? {project_id:row.project_id,version_id:row.version_id,recipient:row.recipient||'',require_passcode:!!row.require_passcode,passcode:row.passcode||'',expires_hours:'keep',max_views:Number(row.max_views||0),inject_watermark:!!row.inject_watermark,notify_email:!!row.notify_email,allow_annotations:row.allow_annotations===undefined?true:!!row.allow_annotations,carry_history_mode:row.carry_history_mode==='none'?'none':'all'}
-          : {project_id:(this.tab==='shares'&&this.shareProjectId!==null)?this.shareProjectId:this.projectId,version_id:null,recipient:'',require_passcode:true,passcode:'',expires_hours:168,max_views:0,inject_watermark:true,notify_email:false,allow_annotations:true,carry_history_mode:'all'},
+          ? {project_id:row.project_id,version_id:row.version_id,recipient:row.recipient||'',require_passcode:!!row.require_passcode,passcode:row.passcode||'',expires_hours:'keep',max_views:Number(row.max_views||0),inject_watermark:!!row.inject_watermark,watermark_text:row.watermark_text||'',notify_email:!!row.notify_email,allow_annotations:row.allow_annotations===undefined?true:!!row.allow_annotations,carry_history_mode:row.carry_history_mode==='none'?'none':'all'}
+          : {project_id:(this.tab==='shares'&&this.shareProjectId!==null)?this.shareProjectId:this.projectId,version_id:null,recipient:'',require_passcode:true,passcode:'',expires_hours:168,max_views:0,inject_watermark:true,watermark_text:'',notify_email:false,allow_annotations:true,carry_history_mode:'all'},
         profile:{display_name:this.user.display_name||'',username:this.user.username||'',email:this.user.email||'',oldPassword:'',newPassword:''},
         user:{username:row.username||'',display_name:row.display_name||'',role:row.role||'member',email:row.email||'',password:''},
         smtp:{enabled:!!row.enabled,host:row.host||'',port:row.port||465,use_ssl:row.use_ssl!==false,username:row.username||'',password:'',from_addr:row.from_addr||'',to_addrs:row.to_addrs||''},
@@ -1622,6 +1623,7 @@ new Vue({
               expires_hours:f.expires_hours,
               max_views:Number(f.max_views),
               inject_watermark:!!f.inject_watermark,
+              watermark_text:f.watermark_text||'',
               notify_email:!!f.notify_email,
               allow_annotations:!!f.allow_annotations,
               carry_history_mode:f.carry_history_mode

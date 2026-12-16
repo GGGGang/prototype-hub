@@ -99,6 +99,7 @@ def init_db() -> None:
                 passcode TEXT DEFAULT '',
                 require_passcode INTEGER NOT NULL DEFAULT 1,
                 inject_watermark INTEGER NOT NULL DEFAULT 1,
+                watermark_text TEXT DEFAULT '',
                 notify_email INTEGER NOT NULL DEFAULT 0,
                 is_active INTEGER NOT NULL DEFAULT 1,
                 max_views INTEGER NOT NULL DEFAULT 0,
@@ -181,6 +182,8 @@ def init_db() -> None:
             conn.execute("ALTER TABLE share_links ADD COLUMN allow_annotations INTEGER NOT NULL DEFAULT 1")
         if "carry_history_mode" not in share_cols:
             conn.execute("ALTER TABLE share_links ADD COLUMN carry_history_mode TEXT NOT NULL DEFAULT 'all'")
+        if "watermark_text" not in share_cols:
+            conn.execute("ALTER TABLE share_links ADD COLUMN watermark_text TEXT DEFAULT ''")
 
         anno_cols = {r["name"] for r in conn.execute("PRAGMA table_info(share_annotations)").fetchall()}
         if "internal_note" not in anno_cols:

@@ -115,9 +115,6 @@ class AdminRoutesMixin:
                     d = dict(tok_row)
                     d.pop("_token_id", None)
                     return d
-                row = conn.execute("SELECT * FROM users WHERE api_token=? AND is_active=1", (token,)).fetchone()
-                if row:
-                    return dict(row)
         # 2. 检查 Cookie Session（使用进程级随机 session_key，服务重启/重新部署即全员失效）
         c = self._cookies()
         if "hub_session" in c:
@@ -204,7 +201,6 @@ class AdminRoutesMixin:
             "display_name": user["display_name"],
             "role": user["role"],
             "email": user["email"],
-            "api_token": user["api_token"],
             "created_at": user["created_at"],
             "must_change_password": bool(user["must_change_password"]) if "must_change_password" in user.keys() else False,
         }
@@ -223,7 +219,25 @@ class AdminRoutesMixin:
     def _session_secret(self) -> bytes:
         return getattr(self.server, "session_key", self.server.secret_key)
 
-    def _send_login_success(self, user) -> None:
+    def _send_login_success(self, user, conn=None) -> None:
+        own_conn = conn is None
+        c = db_mod.get_db() if own_conn else conn
+        u_dict = dict(user)
+        try:
+            record_system_log(
+                c,
+                u_dict,
+                "USER_LOGIN",
+                None,
+                "",
+                u_dict["username"],
+                f"用户 {u_dict.get('display_name') or u_dict['username']} 登录系统",
+                self._client_ip(),
+            )
+            c.commit()
+        finally:
+            if own_conn:
+                c.close()
         now = int(time.time())
         lifetime = 7 * 86400
         session = sign_value(f"{user['id']}:{now + lifetime}", self._session_secret())
@@ -294,7 +308,7 @@ class AdminRoutesMixin:
     def _verify_login_code(self, conn, user, code: str) -> None:
         ok, message = self._consume_login_code(conn, user, code)
         if ok:
-            self._send_login_success(user)
+            self._send_login_success(user, conn)
             return
         self._send_json(HTTPStatus.UNAUTHORIZED, {"ok": False, "message": message})
 
@@ -968,6 +982,10 @@ class AdminRoutesMixin:
             else:
                 passcode = ""
             inject_watermark = 1 if body.get("inject_watermark", True) else 0
+            watermark_text = (body.get("watermark_text") or "").strip()
+            if len(watermark_text) > 100:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "自定义水印文字不能超过 100 个字符"})
+                return True
             notify_email = 1 if body.get("notify_email", False) else 0
             allow_annotations = 1 if body.get("allow_annotations", True) else 0
             raw_carry = body.get("carry_history_mode", "all")
@@ -1002,9 +1020,9 @@ class AdminRoutesMixin:
             code = secrets.token_urlsafe(6).replace("-", "").replace("_", "")[:8]
             cur = conn.execute(
                 """INSERT INTO share_links
-                   (code, project_id, version_id, recipient, passcode, require_passcode, inject_watermark, notify_email, allow_annotations, carry_history_mode, is_active, max_views, expires_at, created_by, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)""",
-                (code, project_id, version_id, recipient, passcode, require_passcode, inject_watermark, notify_email, allow_annotations, carry_mode, max_views, expires_at, user["id"], now_str()),
+                   (code, project_id, version_id, recipient, passcode, require_passcode, inject_watermark, watermark_text, notify_email, allow_annotations, carry_history_mode, is_active, max_views, expires_at, created_by, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)""",
+                (code, project_id, version_id, recipient, passcode, require_passcode, inject_watermark, watermark_text, notify_email, allow_annotations, carry_mode, max_views, expires_at, user["id"], now_str()),
             )
             record_system_log(conn, user, "SHARE_CREATE", project_id, project["name"], recipient, f"为接收人「{recipient}」创建分享链接", self._client_ip())
             conn.commit()
@@ -1263,7 +1281,7 @@ class AdminRoutesMixin:
                 record_system_log(conn, user, "PROFILE_UPDATE", None, "", username, f"更新个人资料：{display_name} ({username})", self._client_ip())
                 conn.commit()
                 updated = conn.execute("SELECT * FROM users WHERE id=?", (user["id"],)).fetchone()
-                safe = {k: updated[k] for k in ("id", "username", "display_name", "role", "email", "api_token", "created_at")}
+                safe = {k: updated[k] for k in ("id", "username", "display_name", "role", "email", "created_at")}
                 self._send_json(HTTPStatus.OK, {"ok": True, "user": safe})
             except sqlite3.IntegrityError:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": f"登录账号 {username} 已被占用"})
@@ -1358,7 +1376,7 @@ class AdminRoutesMixin:
             body = self._read_json()
             edit_keys = {
                 "recipient", "require_passcode", "passcode", "expires_hours",
-                "max_views", "inject_watermark", "notify_email",
+                "max_views", "inject_watermark", "watermark_text", "notify_email",
                 "allow_annotations", "carry_history_mode", "version_id",
             }
             if not any(k in body for k in edit_keys):
@@ -1409,6 +1427,10 @@ class AdminRoutesMixin:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "最大访问次数不能为负数"})
                 return True
             inject_wm = 1 if body.get("inject_watermark", share["inject_watermark"]) else 0
+            watermark_text = (body.get("watermark_text") if "watermark_text" in body else (share["watermark_text"] or "")).strip()
+            if len(watermark_text) > 100:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "自定义水印文字不能超过 100 个字符"})
+                return True
             notify_email = 1 if body.get("notify_email", share["notify_email"]) else 0
             allow_ann = 1 if body.get("allow_annotations", share["allow_annotations"]) else 0
             raw_carry = body.get("carry_history_mode", share["carry_history_mode"])
@@ -1435,11 +1457,11 @@ class AdminRoutesMixin:
 
             conn.execute(
                 """UPDATE share_links
-                   SET version_id=?, recipient=?, passcode=?, require_passcode=?, inject_watermark=?,
+                   SET version_id=?, recipient=?, passcode=?, require_passcode=?, inject_watermark=?, watermark_text=?,
                        notify_email=?, allow_annotations=?, carry_history_mode=?,
                        is_active=?, max_views=?, expires_at=?
                    WHERE id=?""",
-                (target_version_id, recipient, passcode, req_code, inject_wm, notify_email, allow_ann, carry_mode, is_active, max_views, expires_at, sid),
+                (target_version_id, recipient, passcode, req_code, inject_wm, watermark_text, notify_email, allow_ann, carry_mode, is_active, max_views, expires_at, sid),
             )
             record_system_log(conn, user, "SHARE_UPDATE", share["project_id"], proj["name"] if proj else "", recipient, f"编辑分享链接（接收人：{recipient}）", self._client_ip())
             conn.commit()
