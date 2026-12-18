@@ -107,6 +107,46 @@ class HubClient:
             sid = matched["id"]
         return self._request("PUT", f"/api/shares/{sid}", {"version_id": int(version_id)})
 
+    def create_share(
+        self,
+        project_slug: str,
+        version_id: int,
+        recipient: str,
+        require_passcode: bool = True,
+        passcode: str = "",
+        expires_hours: int = 168,
+        max_views: int = 0,
+        inject_watermark: bool = True,
+        watermark_text: str = "",
+        notify_email: bool = False,
+        allow_annotations: bool = True,
+        carry_history_mode: str = "all",
+    ) -> dict:
+        proj = self._resolve_project(project_slug)
+        if not version_id or int(version_id) <= 0:
+            raise ValueError("version_id 必须为正整数")
+        if not (recipient or "").strip():
+            raise ValueError("recipient 不能为空")
+        payload = {
+            "project_id": proj["id"],
+            "version_id": int(version_id),
+            "recipient": recipient.strip(),
+            "require_passcode": bool(require_passcode),
+            "passcode": (passcode or "").strip(),
+            "expires_hours": expires_hours,
+            "max_views": int(max_views or 0),
+            "inject_watermark": bool(inject_watermark),
+            "watermark_text": (watermark_text or "").strip(),
+            "notify_email": bool(notify_email),
+            "allow_annotations": bool(allow_annotations),
+            "carry_history_mode": carry_history_mode,
+        }
+        res = self._request("POST", "/api/shares", payload)
+        item = res.get("item") or {}
+        if item.get("code"):
+            res["share_url"] = f"{self.base_url}/s/{item['code']}"
+        return res
+
     def publish_prototype(
         self,
         project_slug: str,
@@ -128,10 +168,10 @@ class HubClient:
             "html": html,
             "label": label,
             "changelog": changelog,
-            "set_live": bool(set_live),
+            "setLive": bool(set_live),
             "source": source,
-            "git_branch": git_branch,
-            "git_commit": git_commit,
+            "gitBranch": git_branch,
+            "gitCommit": git_commit,
         }
         res = self._request("POST", "/api/publish", payload)
         ver = res.get("version") or {}

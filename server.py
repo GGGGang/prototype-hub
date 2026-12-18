@@ -15,6 +15,7 @@ from hub import config as cfg
 from hub import db as db_mod
 from hub import html_inject as inj
 from hub import mailer as mail_mod
+from hub import mcp_server as mcp_mod
 from hub.config import (
     DATA_DIR,
     DB_PATH,
@@ -86,6 +87,9 @@ class HubHandler(ShareRoutesMixin, AdminRoutesMixin, BaseHTTPRequestHandler):
 
         conn = db_mod.get_db()
         try:
+            if path == "/mcp":
+                mcp_mod.handle_remote_mcp_post(self, conn)
+                return
             if not self.handle_admin_post_route(conn, path):
                 self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "message": "Not Found"})
         finally:

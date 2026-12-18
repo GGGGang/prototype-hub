@@ -88,6 +88,28 @@ TOOLS = [
             "required": ["version_id"],
         },
     },
+    {
+        "name": "create_share",
+        "description": "为指定项目的线上版本创建新的外部分享链接，返回分享链接地址与提取码",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_slug": {"type": "string", "description": "项目 slug"},
+                "version_id": {"type": "integer", "description": "目标线上版本 ID"},
+                "recipient": {"type": "string", "description": "接收人名称"},
+                "require_passcode": {"type": "boolean", "description": "是否需要提取码（默认 true）", "default": True},
+                "passcode": {"type": "string", "description": "自定义提取码（4-32位，留空自动生成）"},
+                "expires_hours": {"type": "integer", "description": "有效期小时数（默认 168 即 7 天，0 表示永久）", "default": 168},
+                "max_views": {"type": "integer", "description": "最大访问次数（0 为不限）", "default": 0},
+                "inject_watermark": {"type": "boolean", "description": "是否显示水印（默认 true）", "default": True},
+                "watermark_text": {"type": "string", "description": "自定义水印文字（留空默认显示接收人）"},
+                "notify_email": {"type": "boolean", "description": "访问时是否邮件提醒组成员", "default": False},
+                "allow_annotations": {"type": "boolean", "description": "是否允许客户在线标注（默认 true）", "default": True},
+                "carry_history_mode": {"type": "string", "description": "沿用历史版本标注：all 或 none", "default": "all"},
+            },
+            "required": ["project_slug", "version_id", "recipient"],
+        },
+    },
 ]
 
 
@@ -139,6 +161,21 @@ def handle_tool_call(name: str, args: dict) -> dict:
             args.get("version_id"),
             share_code=args.get("share_code", ""),
             share_id=args.get("share_id"),
+        )
+    if name == "create_share":
+        return client.create_share(
+            args.get("project_slug", ""),
+            args.get("version_id"),
+            args.get("recipient", ""),
+            require_passcode=bool(args.get("require_passcode", True)),
+            passcode=args.get("passcode", ""),
+            expires_hours=args.get("expires_hours", 168),
+            max_views=args.get("max_views", 0),
+            inject_watermark=bool(args.get("inject_watermark", True)),
+            watermark_text=args.get("watermark_text", ""),
+            notify_email=bool(args.get("notify_email", False)),
+            allow_annotations=bool(args.get("allow_annotations", True)),
+            carry_history_mode=args.get("carry_history_mode", "all"),
         )
     raise ValueError(f"未知工具: {name}")
 

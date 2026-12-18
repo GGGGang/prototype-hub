@@ -373,7 +373,6 @@ input[type=checkbox]{accent-color:var(--color-primary)}
                 </div>
                 <div class="actions" style="flex-shrink:0;white-space:nowrap">
                   <template v-if="!project.is_archived">
-                    <button @click="openCliDialog">CLI 发布</button>
                     <button class="primary" @click="open('upload')">上传 HTML</button>
                   </template>
                   <template v-else>
@@ -419,8 +418,8 @@ input[type=checkbox]{accent-color:var(--color-primary)}
                         <span v-else class="muted">—</span>
                       </td>
                       <td>
-                        <el-tooltip placement="top" :content="(row.source==='cli'?'CLI':'Web')+' · '+(row.git_branch||'—')+' / '+(row.git_commit||'—')">
-                          <span class="cell-ellipsis" style="max-width:180px">{{ row.source === 'cli' ? 'CLI' : 'Web' }} · {{ row.git_branch || '—' }} / {{ row.git_commit || '—' }}</span>
+                        <el-tooltip placement="top" :content="(row.source==='MCP'?'MCP':'Web')+' · '+(row.git_branch||'—')+' / '+(row.git_commit||'—')">
+                          <span class="cell-ellipsis" style="max-width:180px">{{ row.source === 'MCP' ? 'MCP' : 'Web' }} · {{ row.git_branch || '—' }} / {{ row.git_commit || '—' }}</span>
                         </el-tooltip>
                       </td>
                       <td><code>{{ row.sha256.slice(0,8) }}</code> / {{ formatSize(row.file_size) }}</td>
@@ -438,7 +437,7 @@ input[type=checkbox]{accent-color:var(--color-primary)}
                         <span v-else class="muted">只读</span>
                       </td>
                     </tr>
-                    <tr v-if="!visibleVersions.length"><td colspan="9" class="empty">暂无版本，点击右上角「上传 HTML」或使用 CLI 发布</td></tr>
+                    <tr v-if="!visibleVersions.length"><td colspan="9" class="empty">暂无版本，点击右上角「上传 HTML」或使用 MCP 推送</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -735,7 +734,7 @@ input[type=checkbox]{accent-color:var(--color-primary)}
             <div class="proj-list">
               <div class="proj-item" :class="{active:settingsTab==='profile'}" @click="switchSettingsTab('profile')">
                 <div class="proj-top"><div class="proj-name">个人账号</div></div>
-                <div class="proj-sub">通知邮箱与 CLI 发布令牌</div>
+                <div class="proj-sub">通知邮箱与 MCP 集成</div>
               </div>
               <template v-if="user.role==='admin'">
                 <div class="proj-item" :class="{active:settingsTab==='users'}" @click="switchSettingsTab('users')">
@@ -952,20 +951,6 @@ input[type=checkbox]{accent-color:var(--color-primary)}
     <textarea class="token" readonly rows="4" :value="invite" style="margin:0"></textarea>
     <div slot="footer" class="dialog-footer">
       <button type="button" class="primary" @click="inviteDialog=false">关闭</button>
-    </div>
-  </el-dialog>
-
-  <el-dialog v-if="user" :visible.sync="cliDialog" title="CLI 一键发布" width="580px">
-    <form @submit.prevent>
-      <label class="field">目标项目<input readonly :value="project ? project.name+' ('+project.slug+')' : '未选择项目'"></label>
-      <label class="field">发布令牌<div class="actions"><input readonly :type="showCommand?'text':'password'" :value="user.api_token || ''" style="flex:1"><button type="button" @click="showCommand=!showCommand">{{ showCommand?'隐藏':'显示' }}</button><button type="button" @click="cliDialog=false;go('settings')">管理令牌</button></div></label>
-      <label class="field">版本号（X.Y.Z）<input v-model.trim="cliLabel" placeholder="如 1.0.1"></label>
-      <label class="field">本次调整内容备注<input v-model.trim="cliNote" placeholder="[新增/优化/修复] 具体调整内容"></label>
-      <label class="field">一键发布命令<textarea class="token" readonly rows="4" :value="cliCommand" style="margin:0"></textarea></label>
-    </form>
-    <div slot="footer" class="dialog-footer">
-      <button type="button" @click="cliDialog=false">关闭</button>
-      <button type="button" class="primary" @click="copyCliCommand">复制发布命令</button>
     </div>
   </el-dialog>
 
@@ -1229,9 +1214,10 @@ new Vue({
       return JSON.stringify({
         mcpServers:{
           'prototype-hub':{
-            command:'python3',
-            args:['/path/to/prototype-hub-gitee/hub_mcp.py'],
-            env:{HUB_URL:origin,HUB_TOKEN:tok}
+            url:`${origin}/mcp`,
+            headers:{
+              Authorization:`Bearer ${tok}`
+            }
           }
         }
       },null,2);
@@ -1429,6 +1415,7 @@ new Vue({
       const {tab,settingsTab,pid}=this.parseRoute();
       this.tab=tab;
       this.settingsTab=settingsTab;
+      if(this.tab==='settings'&&this.settingsTab==='profile'&&this.user) this.loadTokens();
       if(['shares','annotations','logs'].includes(tab)) this.shareMenuOpen=true;
       if(pid!==null){
         if(tab==='versions') this.projectId=pid;
@@ -1450,6 +1437,7 @@ new Vue({
     switchSettingsTab(sub){
       this.settingsTab=sub;
       this.syncRoute(true);
+      if(sub==='profile') this.loadTokens();
     },
     async selectProject(id){this.projectId=id;this.versionTagFilter=[];this.versionLabelFilter=[];this.versionChangelogFilter='';this.versionPage=1;this.syncRoute(false);await this.loadVersions();},
     async switchArchiveTab(tab){
@@ -1829,7 +1817,7 @@ new Vue({
       });
     },
     copyText(text,msg='已复制'){
-      const done=()=>this.toast(msg);
+      const done=()=>this.toastSuccess(msg);
       if(navigator.clipboard&&window.isSecureContext){
         navigator.clipboard.writeText(text).then(done).catch(()=>this.fallbackCopy(text,done));
       }else{
@@ -1838,10 +1826,17 @@ new Vue({
     },
     fallbackCopy(text,done){
       const ta=document.createElement('textarea');
-      ta.value=text;ta.style.position='fixed';ta.style.opacity='0';
-      document.body.appendChild(ta);ta.select();
-      try{document.execCommand('copy');done();}catch(e){this.toast('复制失败，请手动复制','error');}
+      ta.value=text;
+      ta.setAttribute('readonly','');
+      ta.style.cssText='position:fixed;left:-9999px;top:0;opacity:0;';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      ta.setSelectionRange(0,text.length);
+      let ok=false;
+      try{ok=document.execCommand('copy');}catch(e){ok=false;}
       document.body.removeChild(ta);
+      if(ok) done(); else this.toastError('复制失败，请手动复制');
     },
     async loadTokens(){
       try{
@@ -1855,14 +1850,14 @@ new Vue({
         this.createdTokenPlain=res.token||'';
         this.newTokenName='';
         await this.loadTokens();
-        this.toast('新 Token 已生成');
-      }catch(e){this.toast(e.message,'error');}
+        this.toastSuccess('新 Token 已生成');
+      }catch(e){this.toastError(e.message);}
     },
     deleteApiToken(id){
       return this.confirmed('吊销后使用该 Token 的 CLI/MCP 将立即失效，确认吊销？',async()=>{
         await this.api('/api/tokens/'+id,'DELETE');
         await this.loadTokens();
-        this.toast('Token 已吊销');
+        this.toastSuccess('Token 已吊销');
       });
     },
     resetToken(){return this.confirmed('重置后原发布令牌将失效，确认重置？',async()=>{
