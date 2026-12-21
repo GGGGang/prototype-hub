@@ -144,7 +144,7 @@ input::placeholder,textarea::placeholder,.el-input__inner::placeholder,.el-selec
 .inline-error{color:var(--color-danger);font-size:13px;margin:0 0 12px}
 
 /* 数据表格（Arco 风格：#F2F3F5 浅灰表头、字重 500、仅保留横向 1px #E5E6EB 分割线、行 Hover #F7F8FA） */
-.table-wrap{overflow:auto;border:1px solid var(--color-border);border-radius:8px;background:var(--color-bg-1)}
+.table-wrap{overflow:auto;min-height:0;border:1px solid var(--color-border);border-radius:8px;background:var(--color-bg-1)}
 table{width:100%;border-collapse:separate;border-spacing:0;text-align:left;font-size:13px;font-variant-numeric:tabular-nums}
 th,td{padding:10px 12px;border-bottom:1px solid var(--color-border);vertical-align:middle;white-space:nowrap;transition:background var(--transition-arco)}
 th{background:var(--color-bg-2);font-weight:500;color:var(--color-text-1);position:sticky;top:0;z-index:4}
@@ -190,9 +190,9 @@ input[type=checkbox]{accent-color:var(--color-primary)}
 .token{display:block;width:100%;margin:6px 0}
 
 /* 一体化纯白底双栏工作区 */
-.proj-board{background:var(--color-bg-1);border:1px solid var(--color-border);border-radius:8px;min-height:calc(100vh - 88px);display:grid;grid-template-columns:260px minmax(0,1fr)}
-.proj-aside{border-right:1px solid var(--color-border);padding:16px;display:flex;flex-direction:column;min-width:0}
-.proj-detail{padding:16px;display:flex;flex-direction:column;min-width:0}
+.proj-board{background:var(--color-bg-1);border:1px solid var(--color-border);border-radius:8px;height:calc(100vh - 88px);display:grid;grid-template-columns:260px minmax(0,1fr);overflow:hidden}
+.proj-aside{border-right:1px solid var(--color-border);padding:16px;display:flex;flex-direction:column;min-width:0;min-height:0;overflow-y:auto}
+.proj-detail{padding:16px;display:flex;flex-direction:column;min-width:0;min-height:0;overflow-y:auto}
 .proj-list{display:flex;flex-direction:column;gap:8px}
 .proj-item{border:1px solid var(--color-border);border-radius:6px;padding:10px 12px;cursor:pointer;display:flex;flex-direction:column;gap:4px;transition:all var(--transition-arco);background:var(--color-bg-1)}
 .proj-item:hover{border-color:var(--color-border-hover);background:var(--color-bg-canvas)}
@@ -245,7 +245,7 @@ input[type=checkbox]{accent-color:var(--color-primary)}
   .sidebar-backdrop{display:block;position:fixed;inset:0;background:rgba(29,33,41,.42);z-index:110}
   .mobile-nav-fab{display:inline-flex;align-items:center;justify-content:center;position:fixed;left:16px;bottom:20px;z-index:130;width:44px;height:44px;padding:0;border-radius:50%;border:0;background:var(--color-primary);color:#fff;font-size:18px;box-shadow:0 4px 12px rgba(22,93,255,.35)}
   .mobile-nav-fab:hover:not(:disabled){background:var(--color-primary-hover);border:0}
-  .proj-board{grid-template-columns:1fr;min-height:auto}
+  .proj-board{grid-template-columns:1fr;height:auto;min-height:calc(100vh - 88px);overflow:visible}
   .logs-board{height:auto;min-height:calc(100vh - 88px);overflow:visible}
   .proj-aside{border-right:0;border-bottom:1px solid var(--color-border)}
 }
