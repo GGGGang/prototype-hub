@@ -932,7 +932,7 @@ input[type=checkbox]{accent-color:var(--color-primary)}
                 </div>
               </div>
             </div>
-            <input v-else v-model="form[field.key]" :type="field.type || 'text'" :required="field.required" :min="field.min" :maxlength="field.maxlength" :placeholder="field.placeholder">
+            <input v-else v-model="form[field.key]" :type="field.type || 'text'" :required="field.required" :min="field.min" :step="field.step" :maxlength="field.maxlength" :placeholder="field.placeholder">
             <div v-if="field.key==='tags'" class="actions" style="margin-top:4px;gap:6px">
               <span class="muted">快捷选择：</span>
               <button v-for="pt in presetTags" :key="pt" type="button" class="text-btn" :style="{background:hasTag(form.tags,pt)?'#165DFF':'#F2F3F5',color:hasTag(form.tags,pt)?'#fff':'#4E5969',padding:'2px 8px'}" @click="toggleTagInput(pt)">{{ pt }}</button>
@@ -1269,7 +1269,7 @@ new Vue({
           field('allow_annotations','允许客户在线标记与备注','checkbox'),
           field('annotate_notify_enabled','客户标记后发送邮件通知','checkbox',{when:'allow_annotations'}),
           field('annotate_notify_members','通知范围包含项目全体成员（不勾选仅通知主负责人与创建人）','checkbox',{when:'annotate_notify_enabled'}),
-          field('annotate_notify_interval','标记通知聚合周期','select',{when:'annotate_notify_enabled',options:[[0,'立即发送'],[60,'每 1 分钟汇总'],[300,'每 5 分钟汇总（默认）'],[900,'每 15 分钟汇总'],[1800,'每 30 分钟汇总'],[3600,'每 1 小时汇总']]}),
+          field('annotate_notify_interval','标记通知周期（小时，最小 0.5H）','number',{when:'annotate_notify_enabled',min:0.5,step:0.5,placeholder:'例如 0.5、1、2'}),
           field('carry_history_mode','沿用历史版本标注','select',{when:'allow_annotations',options:[['all','沿用全部批注'],['none','仅看当前版本']]})
         ];
       }
@@ -1534,8 +1534,8 @@ new Vue({
         upload:{verMajor:nextT[0],verMinor:nextT[1],verPatch:nextT[2],changelog:'',tags:'',setLive:true},
         version:{verMajor:editT[0],verMinor:editT[1],verPatch:editT[2],changelog:row.changelog||'',tags:this.parseTagList(row).join(',')},
         share:row.id
-          ? {project_id:row.project_id,version_id:row.version_id,recipient:row.recipient||'',require_passcode:!!row.require_passcode,passcode:row.passcode||'',expires_hours:'keep',max_views:Number(row.max_views||0),inject_watermark:!!row.inject_watermark,watermark_text:row.watermark_text||'',notify_email:!!row.notify_email,allow_annotations:row.allow_annotations===undefined?true:!!row.allow_annotations,annotate_notify_enabled:row.annotate_notify_enabled===undefined?true:!!row.annotate_notify_enabled,annotate_notify_members:row.annotate_notify_members===undefined?true:!!row.annotate_notify_members,annotate_notify_interval:row.annotate_notify_interval===undefined||row.annotate_notify_interval===null?300:Number(row.annotate_notify_interval),carry_history_mode:row.carry_history_mode==='none'?'none':'all'}
-          : {project_id:(this.tab==='shares'&&this.shareProjectId!==null)?this.shareProjectId:this.projectId,version_id:null,recipient:'',require_passcode:true,passcode:'',expires_hours:168,max_views:0,inject_watermark:true,watermark_text:'',notify_email:false,allow_annotations:true,annotate_notify_enabled:true,annotate_notify_members:true,annotate_notify_interval:300,carry_history_mode:'all'},
+          ? {project_id:row.project_id,version_id:row.version_id,recipient:row.recipient||'',require_passcode:!!row.require_passcode,passcode:row.passcode||'',expires_hours:'keep',max_views:Number(row.max_views||0),inject_watermark:!!row.inject_watermark,watermark_text:row.watermark_text||'',notify_email:!!row.notify_email,allow_annotations:row.allow_annotations===undefined?true:!!row.allow_annotations,annotate_notify_enabled:row.annotate_notify_enabled===undefined?true:!!row.annotate_notify_enabled,annotate_notify_members:row.annotate_notify_members===undefined?true:!!row.annotate_notify_members,annotate_notify_interval:Math.max(0.5,Number((((row.annotate_notify_interval===undefined||row.annotate_notify_interval===null?1800:Number(row.annotate_notify_interval))/3600)).toFixed(2))),carry_history_mode:row.carry_history_mode==='none'?'none':'all'}
+          : {project_id:(this.tab==='shares'&&this.shareProjectId!==null)?this.shareProjectId:this.projectId,version_id:null,recipient:'',require_passcode:true,passcode:'',expires_hours:168,max_views:0,inject_watermark:true,watermark_text:'',notify_email:false,allow_annotations:true,annotate_notify_enabled:true,annotate_notify_members:true,annotate_notify_interval:0.5,carry_history_mode:'all'},
         profile:{display_name:this.user.display_name||'',username:this.user.username||'',email:this.user.email||'',oldPassword:'',newPassword:''},
         user:{username:row.username||'',display_name:row.display_name||'',role:row.role||'member',email:row.email||'',password:''},
         smtp:{enabled:!!row.enabled,host:row.host||'',port:row.port||465,use_ssl:row.use_ssl!==false,username:row.username||'',password:'',from_addr:row.from_addr||'',to_addrs:row.to_addrs||''},
@@ -1606,6 +1606,7 @@ new Vue({
         case 'share':{
           if(this.rowId){
             if(!f.version_id)throw new Error('请选择具体的线上版本（如无可用版本，请先在项目管理中开启线上开关）。');
+            if(f.annotate_notify_enabled && (isNaN(Number(f.annotate_notify_interval)) || Number(f.annotate_notify_interval)<0.5))throw new Error('标记通知周期最小为 0.5 小时');
             await this.api('/api/shares/'+this.rowId,'PUT',{
               version_id:Number(f.version_id),
               recipient:f.recipient,
@@ -1619,14 +1620,15 @@ new Vue({
               allow_annotations:!!f.allow_annotations,
               annotate_notify_enabled:!!f.annotate_notify_enabled,
               annotate_notify_members:!!f.annotate_notify_members,
-              annotate_notify_interval:Number(f.annotate_notify_interval||0),
+              annotate_notify_interval:Math.round(Math.max(0.5,Number(f.annotate_notify_interval||0.5))*3600),
               carry_history_mode:f.carry_history_mode
             });
             feedback='分享设置已更新';
             break;
           }
           if(!f.version_id)throw new Error('请选择具体的线上版本（如无可用版本，请先在项目管理中开启线上开关）。');
-          const out=await this.api('/api/shares','POST',{...f,max_views:Number(f.max_views)});
+          if(f.annotate_notify_enabled && (isNaN(Number(f.annotate_notify_interval)) || Number(f.annotate_notify_interval)<0.5))throw new Error('标记通知周期最小为 0.5 小时');
+          const out=await this.api('/api/shares','POST',{...f,max_views:Number(f.max_views),annotate_notify_interval:Math.round(Math.max(0.5,Number(f.annotate_notify_interval||0.5))*3600)});
           feedback='分享已创建';this.invite=this.shareText(out.item);this.inviteDialog=true;break;
         }
         case 'profile':{

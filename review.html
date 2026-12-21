@@ -136,9 +136,18 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
         <button type="button" class="btn" data-tool="text" title="快捷键 T 或 5（Enter确认，Ctrl/Cmd+Enter换行）">文字 <span class="kbd">T</span></button>
         <button type="button" class="btn" data-tool="pin" title="快捷键 M 或 6">打点 <span class="kbd">M</span></button>
         <div class="colors" id="color-swatches"></div>
+        <select id="text-size-select" title="文字字号" style="height:26px;border:1px solid var(--border);border-radius:6px;padding:0 6px;font-size:12px;color:var(--text-1);background:#fff;margin-left:4px">
+          <option value="12">12px</option>
+          <option value="14">14px</option>
+          <option value="16" selected>16px</option>
+          <option value="20">20px</option>
+          <option value="24">24px</option>
+          <option value="32">32px</option>
+        </select>
       </div>
     </div>
     <div class="tb-right">
+      <button type="button" class="btn" id="btn-edit-text" disabled>编辑文字</button>
       <button type="button" class="btn danger" id="btn-del-selected" disabled>删除选中</button>
       <button type="button" class="btn" id="btn-undo">撤销</button>
       <button type="button" class="btn" id="btn-clear">清空标记</button>
@@ -153,10 +162,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
       </div>
     </div>
     <div class="editor-side">
-      <div style="font-size:12px;color:var(--text-3);line-height:1.5;background:var(--bg-2);padding:8px 10px;border-radius:6px">
-        已在当前画面定格截图，您可直接在左侧使用<strong>框选框、箭头、画笔、文字或打点</strong>进行标记，保存后缩放窗口不会错位。<br>
-        使用<strong>文字</strong>工具时：<code>Enter</code> 确认，<code>Ctrl/Cmd + Enter</code> 换行（触边自动换行）。
-      </div>
+      <div id="tool-guide" style="font-size:12px;color:var(--text-2);line-height:1.6;background:var(--bg-2);padding:10px 12px;border-radius:6px;border:1px solid var(--border)"></div>
       <label style="flex:1">问题描述 / 修改建议
         <textarea id="editor-content" style="flex:1;min-height:180px;resize:none" placeholder="选填：可结合左侧截图标记说明需要调整的内容（Ctrl/Cmd + Enter 提交）"></textarea>
       </label>
@@ -213,11 +219,11 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
   const COLORS = ['#F53F3F','#165DFF','#FF7D00','#00B42A','#722ED1'];
   const TOOL_NAMES = {select:'选择',rect:'框选',arrow:'箭头',brush:'画笔',text:'文字',pin:'打点'};
   const state = {
-    tool: 'rect', color: COLORS[0], filter: 'all',
+    tool: 'rect', color: COLORS[0], fontSize: 16, filter: 'all',
     annotations: [], lastDigest: '', activeId: null, editingId: null,
     pageLabel: '', routeHash: '',
     bgImg: null, rawDataUrl: '', ops: [], selectedIdx: -1,
-    drawing: false, dragging: false, dragLast: null, curOp: null, pendingTextPt: null
+    drawing: false, dragging: false, dragLast: null, curOp: null, pendingTextPt: null, editingOpIdx: -1
   };
 
   const el = id => document.getElementById(id);
@@ -346,9 +352,33 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
   el('editor-cancel').onclick = exitAnnotateMode;
   el('btn-recapture').onclick = enterAnnotateMode;
 
+  const sizeSelect = el('text-size-select');
+  sizeSelect.onchange = () => {
+    const sz = Number(sizeSelect.value) || 16;
+    state.fontSize = sz;
+    if (state.selectedIdx >= 0 && state.ops[state.selectedIdx] && state.ops[state.selectedIdx].type === 'text') {
+      state.ops[state.selectedIdx].fontSize = sz;
+      redrawBoard();
+    }
+    if (textInline.style.display !== 'none') {
+      const r = board.getBoundingClientRect();
+      const cssScale = (r.height || board.height) / (board.height || 1);
+      textInline.style.fontSize = Math.max(12, Math.round(sz * cssScale)) + 'px';
+      textInline.style.height = 'auto';
+      textInline.style.height = textInline.scrollHeight + 'px';
+    }
+  };
+
   function updateSelectionUi() {
-    const has = state.selectedIdx >= 0 && state.selectedIdx < state.ops.length;
+    const has = state.selectedIdx >= 0 && state.ops[state.selectedIdx];
+    const isText = has && state.ops[state.selectedIdx].type === 'text';
     el('btn-del-selected').disabled = !has;
+    el('btn-edit-text').disabled = !isText;
+    if (isText) {
+      const sz = state.ops[state.selectedIdx].fontSize || 16;
+      state.fontSize = sz;
+      sizeSelect.value = String(sz);
+    }
     board.style.cursor = state.tool === 'select' ? (has ? 'move' : 'default') : (state.tool === 'text' ? 'text' : 'crosshair');
   }
 
@@ -361,14 +391,76 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
   }
   el('btn-del-selected').onclick = deleteSelectedOp;
 
+  const TOOL_GUIDES = {
+    select: {
+      title: '当前工具：选择 / 移动（快捷键 V / 1）',
+      steps: [
+        '1. 点击画布上任意已有标记即可选中；',
+        '2. 按住已选中的标记拖动，可调整位置；',
+        '3. 双击文字标记（或点上方「编辑文字」）可重改内容与字号；',
+        '4. 选中后点「删除选中」可移除该标记。'
+      ]
+    },
+    rect: {
+      title: '当前工具：框选框（快捷键 R / 2）',
+      steps: [
+        '1. 在左侧截图上按住鼠标左键拖拽，拉出矩形框；',
+        '2. 松开鼠标即完成绘制，可在上方切换框选颜色；',
+        '3. 适合圈出需要修改的模块、按钮或区域。'
+      ]
+    },
+    arrow: {
+      title: '当前工具：箭头（快捷键 A / 3）',
+      steps: [
+        '1. 从起点按住鼠标左键拖拽至目标位置后松开；',
+        '2. 可在上方切换箭头颜色；',
+        '3. 适合指示页面跳转流向或元素移动位置。'
+      ]
+    },
+    brush: {
+      title: '当前工具：画笔（快捷键 B / 4）',
+      steps: [
+        '1. 在左侧截图上按住鼠标左键自由涂鸦手绘；',
+        '2. 可在上方切换画笔颜色；',
+        '3. 适合圈画不规则区域或做手写示意。'
+      ]
+    },
+    text: {
+      title: '当前工具：文字（快捷键 T / 5）',
+      steps: [
+        '1. 点击画布任意位置放置输入框并输入内容；',
+        '2. 按 Enter 确认，Ctrl/Cmd + Enter 换行（触边自动折行）；',
+        '3. 可在上方调整字号（12px~32px）与颜色；',
+        '4. 完成后双击文字或点「编辑文字」可重新修改。'
+      ]
+    },
+    pin: {
+      title: '当前工具：打点（快捷键 M / 6）',
+      steps: [
+        '1. 点击画布任意位置放置带序号的圆点标记（#1、#2…）；',
+        '2. 适合逐条标出多个待修改点，配合下方建议一一说明。'
+      ]
+    }
+  };
+
+  function renderToolGuide(tool) {
+    const g = TOOL_GUIDES[tool] || TOOL_GUIDES.rect;
+    const box = el('tool-guide');
+    if (!box) return;
+    box.innerHTML = `<div style="font-weight:600;color:var(--text-1);margin-bottom:4px">${g.title}</div>` +
+      g.steps.map(s => `<div style="color:var(--text-3)">${s}</div>`).join('');
+  }
+
   function selectTool(next) {
     commitTextMark();
     state.tool = next;
     if (state.tool !== 'select') state.selectedIdx = -1;
     document.querySelectorAll('[data-tool]').forEach(x => x.classList.toggle('active', x.dataset.tool === next));
+    renderToolGuide(next);
     updateSelectionUi();
     redrawBoard();
   }
+  renderToolGuide(state.tool);
 
   document.querySelectorAll('[data-tool]').forEach(btn => {
     btn.onclick = () => selectTool(btn.dataset.tool);
@@ -440,7 +532,8 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
       for (let i = 1; i < op.points.length; i++) ctx.lineTo(op.points[i][0], op.points[i][1]);
       ctx.stroke();
     } else if (op.type === 'text' && op.text) {
-      const fs = Math.round(16 * sc);
+      const baseFs = op.fontSize || 16;
+      const fs = Math.round(baseFs * sc);
       const font = `600 ${fs}px Inter, -apple-system, "PingFang SC", sans-serif`;
       const maxW = op.maxW ? op.maxW * sc : Math.max(120 * sc, board.width - op.x - 12 * sc);
       const lines = wrapTextLines(op.text, maxW, font);
@@ -505,14 +598,16 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
       return {x: minX, y: minY, w: Math.max(8, maxX - minX), h: Math.max(8, maxY - minY)};
     }
     if (op.type === 'text' && op.text) {
-      const font = '600 16px Inter, -apple-system, "PingFang SC", sans-serif';
+      const baseFs = op.fontSize || 16;
+      const font = `600 ${baseFs}px Inter, -apple-system, "PingFang SC", sans-serif`;
       const maxW = op.maxW || Math.max(120, board.width - op.x - 12);
       const lines = wrapTextLines(op.text, maxW, font);
+      const lh = Math.round(baseFs * 1.35);
       ctx.save(); ctx.font = font;
       let maxLineW = 16;
       lines.forEach(ln => { maxLineW = Math.max(maxLineW, ctx.measureText(ln).width); });
       ctx.restore();
-      return {x: op.x, y: op.y, w: maxLineW, h: Math.max(22, lines.length * 22)};
+      return {x: op.x, y: op.y, w: maxLineW, h: Math.max(lh, lines.length * lh)};
     }
     return {x: op.x - 13, y: op.y - 13, w: 26, h: 26};
   }
@@ -553,6 +648,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
     else { ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, board.width, board.height); }
     let pinIdx = 0;
     state.ops.forEach((op, idx) => {
+      if (idx === state.editingOpIdx) return;
       if (op.type === 'pin') pinIdx++;
       drawOp(op, pinIdx);
       if (idx === state.selectedIdx) {
@@ -591,9 +687,10 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
       const maxCssW = Math.max(140, board.clientWidth - safeCssX - 12);
       const logicX = safeCssX / ((r.width || board.width) / (board.width || 1));
       const logicMaxW = maxCssW / ((r.width || board.width) / (board.width || 1));
+      state.editingOpIdx = -1;
       state.pendingTextPt = {x: logicX, y: Math.max(0, pt.y - 9), maxW: logicMaxW};
       textInline.style.color = state.color;
-      textInline.style.fontSize = Math.max(12, Math.round(16 * cssScale)) + 'px';
+      textInline.style.fontSize = Math.max(12, Math.round(state.fontSize * cssScale)) + 'px';
       textInline.style.left = safeCssX + 'px';
       textInline.style.top = safeCssY + 'px';
       textInline.style.width = maxCssW + 'px';
@@ -662,12 +759,72 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
     redrawBoard();
   });
 
+  function openTextEditorForOp(idx) {
+    const op = state.ops[idx];
+    if (!op || op.type !== 'text') return;
+    if (textInline.style.display !== 'none') commitTextMark();
+    const r = board.getBoundingClientRect();
+    const scaleX = (r.width || board.width) / (board.width || 1);
+    const scaleY = (r.height || board.height) / (board.height || 1);
+    const sz = op.fontSize || 16;
+    state.fontSize = sz;
+    sizeSelect.value = String(sz);
+    state.editingOpIdx = idx;
+    state.pendingTextPt = {x: op.x, y: op.y, maxW: op.maxW || Math.max(120, board.width - op.x - 12)};
+    const cssX = Math.max(10, op.x * scaleX);
+    const cssY = Math.max(2, op.y * scaleY);
+    const maxCssW = Math.max(140, (state.pendingTextPt.maxW * scaleX));
+    textInline.style.color = op.color || state.color;
+    textInline.style.fontSize = Math.max(12, Math.round(sz * scaleY)) + 'px';
+    textInline.style.left = cssX + 'px';
+    textInline.style.top = cssY + 'px';
+    textInline.style.width = maxCssW + 'px';
+    textInline.style.maxWidth = maxCssW + 'px';
+    textInline.style.height = 'auto';
+    textInline.style.display = 'block';
+    textInline.value = op.text || '';
+    redrawBoard();
+    setTimeout(() => { textInline.focus(); textInline.style.height = textInline.scrollHeight + 'px'; }, 0);
+  }
+
+  el('btn-edit-text').onclick = () => {
+    if (state.selectedIdx >= 0) openTextEditorForOp(state.selectedIdx);
+  };
+
+  board.addEventListener('dblclick', e => {
+    const pt = canvasPt(e);
+    for (let i = state.ops.length - 1; i >= 0; i--) {
+      if (state.ops[i].type === 'text' && hitTestOp(state.ops[i], pt.x, pt.y)) {
+        state.selectedIdx = i;
+        updateSelectionUi();
+        openTextEditorForOp(i);
+        return;
+      }
+    }
+  });
+
   function commitTextMark() {
     if (textInline.style.display === 'none') return;
     const txt = textInline.value.trim();
     textInline.style.display = 'none';
+    if (state.editingOpIdx >= 0 && state.ops[state.editingOpIdx]) {
+      if (txt) {
+        state.ops[state.editingOpIdx].text = txt;
+        state.ops[state.editingOpIdx].fontSize = state.fontSize;
+        state.selectedIdx = state.editingOpIdx;
+      } else {
+        state.ops.splice(state.editingOpIdx, 1);
+        state.selectedIdx = -1;
+      }
+      state.editingOpIdx = -1;
+      state.pendingTextPt = null;
+      updateSelectionUi();
+      redrawBoard();
+      return;
+    }
+    state.editingOpIdx = -1;
     if (txt && state.pendingTextPt) {
-      state.ops.push({type: 'text', color: state.color, x: state.pendingTextPt.x, y: state.pendingTextPt.y, maxW: state.pendingTextPt.maxW, text: txt});
+      state.ops.push({type: 'text', color: state.color, fontSize: state.fontSize, x: state.pendingTextPt.x, y: state.pendingTextPt.y, maxW: state.pendingTextPt.maxW, text: txt});
       state.selectedIdx = state.ops.length - 1;
       updateSelectionUi();
       redrawBoard();
@@ -691,7 +848,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
       return;
     }
     if (e.key === 'Enter') { e.preventDefault(); commitTextMark(); }
-    if (e.key === 'Escape') { textInline.style.display = 'none'; state.pendingTextPt = null; }
+    if (e.key === 'Escape') { textInline.style.display = 'none'; state.pendingTextPt = null; state.editingOpIdx = -1; redrawBoard(); }
   });
   const SHORTCUT_MAP = {v:'select','1':'select',r:'rect','2':'rect',a:'arrow','3':'arrow',b:'brush',p:'brush','4':'brush',t:'text','5':'text',m:'pin','6':'pin'};
   window.addEventListener('keydown', e => {

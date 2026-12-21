@@ -995,12 +995,12 @@ class AdminRoutesMixin:
             annotate_notify_enabled = 1 if body.get("annotate_notify_enabled", True) else 0
             annotate_notify_members = 1 if body.get("annotate_notify_members", True) else 0
             try:
-                annotate_notify_interval = int(body.get("annotate_notify_interval") if body.get("annotate_notify_interval") is not None else 300)
+                annotate_notify_interval = int(body.get("annotate_notify_interval") if body.get("annotate_notify_interval") is not None else 1800)
             except (TypeError, ValueError):
                 self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "通知时间间隔必须为整数（秒）"})
                 return True
-            if annotate_notify_interval < 0 or annotate_notify_interval > 86400:
-                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "通知时间间隔需在 0 到 86400 秒之间"})
+            if annotate_notify_interval < 1800 or annotate_notify_interval > 604800:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "通知周期最小为 0.5 小时（1800 秒），最大 7 天"})
                 return True
             raw_carry = body.get("carry_history_mode", "all")
             if raw_carry not in ("all", "none"):
@@ -1449,14 +1449,14 @@ class AdminRoutesMixin:
             allow_ann = 1 if body.get("allow_annotations", share["allow_annotations"]) else 0
             ann_notify_enabled = 1 if body.get("annotate_notify_enabled", share["annotate_notify_enabled"] if "annotate_notify_enabled" in share.keys() else 1) else 0
             ann_notify_members = 1 if body.get("annotate_notify_members", share["annotate_notify_members"] if "annotate_notify_members" in share.keys() else 1) else 0
-            default_interval = share["annotate_notify_interval"] if "annotate_notify_interval" in share.keys() and share["annotate_notify_interval"] is not None else 300
+            default_interval = share["annotate_notify_interval"] if "annotate_notify_interval" in share.keys() and share["annotate_notify_interval"] is not None else 1800
             try:
                 ann_notify_interval = int(body.get("annotate_notify_interval") if "annotate_notify_interval" in body and body.get("annotate_notify_interval") is not None else default_interval)
             except (TypeError, ValueError):
                 self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "通知时间间隔必须为整数（秒）"})
                 return True
-            if ann_notify_interval < 0 or ann_notify_interval > 86400:
-                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "通知时间间隔需在 0 到 86400 秒之间"})
+            if ann_notify_interval < 1800 or ann_notify_interval > 604800:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "通知周期最小为 0.5 小时（1800 秒），最大 7 天"})
                 return True
             raw_carry = body.get("carry_history_mode", share["carry_history_mode"])
             if raw_carry not in ("all", "none"):
