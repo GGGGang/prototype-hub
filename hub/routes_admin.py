@@ -988,6 +988,16 @@ class AdminRoutesMixin:
                 return True
             notify_email = 1 if body.get("notify_email", False) else 0
             allow_annotations = 1 if body.get("allow_annotations", True) else 0
+            annotate_notify_enabled = 1 if body.get("annotate_notify_enabled", True) else 0
+            annotate_notify_members = 1 if body.get("annotate_notify_members", True) else 0
+            try:
+                annotate_notify_interval = int(body.get("annotate_notify_interval") if body.get("annotate_notify_interval") is not None else 300)
+            except (TypeError, ValueError):
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "通知时间间隔必须为整数（秒）"})
+                return True
+            if annotate_notify_interval < 0 or annotate_notify_interval > 86400:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "通知时间间隔需在 0 到 86400 秒之间"})
+                return True
             raw_carry = body.get("carry_history_mode", "all")
             if raw_carry not in ("all", "none"):
                 self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "沿用历史版本标注参数仅支持 all 或 none"})
@@ -1020,9 +1030,9 @@ class AdminRoutesMixin:
             code = secrets.token_urlsafe(6).replace("-", "").replace("_", "")[:8]
             cur = conn.execute(
                 """INSERT INTO share_links
-                   (code, project_id, version_id, recipient, passcode, require_passcode, inject_watermark, watermark_text, notify_email, allow_annotations, carry_history_mode, is_active, max_views, expires_at, created_by, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)""",
-                (code, project_id, version_id, recipient, passcode, require_passcode, inject_watermark, watermark_text, notify_email, allow_annotations, carry_mode, max_views, expires_at, user["id"], now_str()),
+                   (code, project_id, version_id, recipient, passcode, require_passcode, inject_watermark, watermark_text, notify_email, allow_annotations, annotate_notify_enabled, annotate_notify_members, annotate_notify_interval, carry_history_mode, is_active, max_views, expires_at, created_by, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)""",
+                (code, project_id, version_id, recipient, passcode, require_passcode, inject_watermark, watermark_text, notify_email, allow_annotations, annotate_notify_enabled, annotate_notify_members, annotate_notify_interval, carry_mode, max_views, expires_at, user["id"], now_str()),
             )
             record_system_log(conn, user, "SHARE_CREATE", project_id, project["name"], recipient, f"为接收人「{recipient}」创建分享链接", self._client_ip())
             conn.commit()
@@ -1377,7 +1387,8 @@ class AdminRoutesMixin:
             edit_keys = {
                 "recipient", "require_passcode", "passcode", "expires_hours",
                 "max_views", "inject_watermark", "watermark_text", "notify_email",
-                "allow_annotations", "carry_history_mode", "version_id",
+                "allow_annotations", "annotate_notify_enabled", "annotate_notify_members",
+                "annotate_notify_interval", "carry_history_mode", "version_id",
             }
             if not any(k in body for k in edit_keys):
                 is_active = 1 if body.get("is_active", share["is_active"]) else 0
@@ -1433,6 +1444,17 @@ class AdminRoutesMixin:
                 return True
             notify_email = 1 if body.get("notify_email", share["notify_email"]) else 0
             allow_ann = 1 if body.get("allow_annotations", share["allow_annotations"]) else 0
+            ann_notify_enabled = 1 if body.get("annotate_notify_enabled", share["annotate_notify_enabled"] if "annotate_notify_enabled" in share.keys() else 1) else 0
+            ann_notify_members = 1 if body.get("annotate_notify_members", share["annotate_notify_members"] if "annotate_notify_members" in share.keys() else 1) else 0
+            default_interval = share["annotate_notify_interval"] if "annotate_notify_interval" in share.keys() and share["annotate_notify_interval"] is not None else 300
+            try:
+                ann_notify_interval = int(body.get("annotate_notify_interval") if "annotate_notify_interval" in body and body.get("annotate_notify_interval") is not None else default_interval)
+            except (TypeError, ValueError):
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "通知时间间隔必须为整数（秒）"})
+                return True
+            if ann_notify_interval < 0 or ann_notify_interval > 86400:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "通知时间间隔需在 0 到 86400 秒之间"})
+                return True
             raw_carry = body.get("carry_history_mode", share["carry_history_mode"])
             if raw_carry not in ("all", "none"):
                 self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "沿用历史版本标注参数仅支持 all 或 none"})
@@ -1458,10 +1480,10 @@ class AdminRoutesMixin:
             conn.execute(
                 """UPDATE share_links
                    SET version_id=?, recipient=?, passcode=?, require_passcode=?, inject_watermark=?, watermark_text=?,
-                       notify_email=?, allow_annotations=?, carry_history_mode=?,
-                       is_active=?, max_views=?, expires_at=?
+                       notify_email=?, allow_annotations=?, annotate_notify_enabled=?, annotate_notify_members=?, annotate_notify_interval=?,
+                       carry_history_mode=?, is_active=?, max_views=?, expires_at=?
                    WHERE id=?""",
-                (target_version_id, recipient, passcode, req_code, inject_wm, watermark_text, notify_email, allow_ann, carry_mode, is_active, max_views, expires_at, sid),
+                (target_version_id, recipient, passcode, req_code, inject_wm, watermark_text, notify_email, allow_ann, ann_notify_enabled, ann_notify_members, ann_notify_interval, carry_mode, is_active, max_views, expires_at, sid),
             )
             record_system_log(conn, user, "SHARE_UPDATE", share["project_id"], proj["name"] if proj else "", recipient, f"编辑分享链接（接收人：{recipient}）", self._client_ip())
             conn.commit()

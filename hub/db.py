@@ -101,6 +101,9 @@ def init_db() -> None:
                 inject_watermark INTEGER NOT NULL DEFAULT 1,
                 watermark_text TEXT DEFAULT '',
                 notify_email INTEGER NOT NULL DEFAULT 0,
+                annotate_notify_enabled INTEGER NOT NULL DEFAULT 1,
+                annotate_notify_members INTEGER NOT NULL DEFAULT 1,
+                annotate_notify_interval INTEGER NOT NULL DEFAULT 300,
                 is_active INTEGER NOT NULL DEFAULT 1,
                 max_views INTEGER NOT NULL DEFAULT 0,
                 view_count INTEGER NOT NULL DEFAULT 0,
@@ -184,6 +187,12 @@ def init_db() -> None:
             conn.execute("ALTER TABLE share_links ADD COLUMN carry_history_mode TEXT NOT NULL DEFAULT 'all'")
         if "watermark_text" not in share_cols:
             conn.execute("ALTER TABLE share_links ADD COLUMN watermark_text TEXT DEFAULT ''")
+        if "annotate_notify_enabled" not in share_cols:
+            conn.execute("ALTER TABLE share_links ADD COLUMN annotate_notify_enabled INTEGER NOT NULL DEFAULT 1")
+        if "annotate_notify_members" not in share_cols:
+            conn.execute("ALTER TABLE share_links ADD COLUMN annotate_notify_members INTEGER NOT NULL DEFAULT 1")
+        if "annotate_notify_interval" not in share_cols:
+            conn.execute("ALTER TABLE share_links ADD COLUMN annotate_notify_interval INTEGER NOT NULL DEFAULT 300")
 
         anno_cols = {r["name"] for r in conn.execute("PRAGMA table_info(share_annotations)").fetchall()}
         if "internal_note" not in anno_cols:

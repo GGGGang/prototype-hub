@@ -431,11 +431,13 @@ class ShareRoutesMixin:
                         f"[{mail_mod._TOOL_LABELS.get(tool_type,'标记')}] {content[:80]}",
                     )
                 conn.commit()
-                mail_mod.ANNOTATION_DIGEST.enqueue(
-                    share_d["id"],
-                    {"id": aid, "author_name": author_name, "tool_type": tool_type, "color": color, "page_label": page_label, "content": content, "created_at": ts},
-                    self._request_base_url(conn),
-                )
+                if share_d.get("annotate_notify_enabled", 1):
+                    mail_mod.ANNOTATION_DIGEST.enqueue(
+                        share_d["id"],
+                        {"id": aid, "author_name": author_name, "tool_type": tool_type, "color": color, "page_label": page_label, "content": content, "created_at": ts},
+                        self._request_base_url(conn),
+                        interval_seconds=share_d.get("annotate_notify_interval", 300),
+                    )
                 row = conn.execute(
                     """SELECT a.*, ov.label AS origin_version_label, ov.rev_num AS origin_rev_num
                        FROM share_annotations a

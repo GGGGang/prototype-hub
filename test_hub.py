@@ -481,7 +481,17 @@ class HubTest(unittest.TestCase):
         self.request(admin, "/api/shares", "POST", {"project_id":p1_id,"version_id":v1["id"],"recipient":"客户A","carry_history_mode":"invalid"}, status=400)
         self.request(admin, "/api/shares", "POST", {"project_id":p1_id,"version_id":v2["id"],"recipient":"客户A"}, status=400)
 
-        share = self.request(member, "/api/shares", "POST", {"project_id":p1_id,"version_id":v1["id"],"recipient":"客户A","passcode":"1234"})[0]["item"]
+        share = self.request(member, "/api/shares", "POST", {
+            "project_id":p1_id,"version_id":v1["id"],"recipient":"客户A","passcode":"1234",
+            "annotate_notify_enabled":True,"annotate_notify_members":True,"annotate_notify_interval":300,
+        })[0]["item"]
+        self.assertEqual(share["annotate_notify_interval"], 300)
+        self.request(admin, f"/api/shares/{share['id']}", "PUT", {"annotate_notify_interval":-5}, status=400)
+        updated_share = self.request(member, f"/api/shares/{share['id']}", "PUT", {
+            "annotate_notify_enabled":False,"annotate_notify_members":False,"annotate_notify_interval":900,
+        })[0]["item"]
+        self.assertEqual(updated_share["annotate_notify_enabled"], 0)
+        self.assertEqual(updated_share["annotate_notify_interval"], 900)
         self.request(admin, f"/api/shares/{share['id']}", "PUT", {"version_id":v2["id"]}, status=400)
 
         # CLI 推送新版本并顺带更新指定分享链接

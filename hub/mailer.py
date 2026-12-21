@@ -6,6 +6,7 @@ import sqlite3
 import ssl
 import threading
 from email.message import EmailMessage
+from email.utils import formataddr
 
 from . import config as cfg
 from . import db as db_mod
@@ -47,7 +48,8 @@ def send_email_async(smtp_cfg: dict, to_addrs: list, subject: str, body: str, ht
         try:
             msg = EmailMessage()
             msg["Subject"] = subject
-            msg["From"] = smtp_cfg.get("from_addr") or smtp_cfg.get("username")
+            raw_from = (smtp_cfg.get("from_addr") or smtp_cfg.get("username") or "").strip()
+            msg["From"] = raw_from if "<" in raw_from else formataddr(("原型分享平台", raw_from))
             msg["To"] = ", ".join(to_addrs)
             msg.set_content(body)
             if html_body:
@@ -82,19 +84,28 @@ class AnnotationDigestQueue:
         self._buckets = {}
         self._timers = {}
 
-    def enqueue(self, share_id: int, item: dict, login_base_url: str) -> None:
+    def enqueue(self, share_id: int, item: dict, login_base_url: str, interval_seconds: float = None) -> None:
+        flush_now = False
         with self._lock:
             bucket = self._buckets.setdefault(share_id, {"items": [], "base_url": login_base_url})
             bucket["items"].append(item)
             bucket["base_url"] = login_base_url or bucket["base_url"]
-            old_timer = self._timers.pop(share_id, None)
-            if old_timer:
-                old_timer.cancel()
-            delay = float(ANNOTATE_DIGEST_DELAY)
-            timer = threading.Timer(delay, self.flush, args=(share_id,))
-            timer.daemon = True
-            self._timers[share_id] = timer
-            timer.start()
+            if share_id not in self._timers:
+                if float(ANNOTATE_DIGEST_DELAY) < 5.0:
+                    delay = float(ANNOTATE_DIGEST_DELAY)
+                elif interval_seconds is not None:
+                    delay = max(0.0, float(interval_seconds))
+                else:
+                    delay = float(ANNOTATE_DIGEST_DELAY)
+                if delay <= 0:
+                    flush_now = True
+                else:
+                    timer = threading.Timer(delay, self.flush, args=(share_id,))
+                    timer.daemon = True
+                    self._timers[share_id] = timer
+                    timer.start()
+        if flush_now:
+            self.flush(share_id)
 
     def flush(self, share_id: int) -> None:
         with self._lock:
@@ -117,18 +128,21 @@ class AnnotationDigestQueue:
                    WHERE s.id=?""",
                 (share_id,),
             ).fetchone()
-            if not share:
+            if not share or not share["annotate_notify_enabled"]:
                 return
             smtp_cfg = db_mod.get_smtp_config(conn)
             if not smtp_cfg.get("enabled") or not smtp_cfg.get("host"):
                 return
-            recipients = []
-            for uid in {share["created_by"], share["owner_id"]}:
-                if not uid:
-                    continue
-                u = conn.execute("SELECT email FROM users WHERE id=? AND is_active=1", (uid,)).fetchone()
-                if u and cfg.valid_email(u["email"]) and u["email"] not in recipients:
-                    recipients.append(u["email"])
+            if share["annotate_notify_members"]:
+                recipients = collect_project_group_emails(conn, share["project_id"], [share["created_by"]])
+            else:
+                recipients = []
+                for uid in {share["created_by"], share["owner_id"]}:
+                    if not uid:
+                        continue
+                    u = conn.execute("SELECT email FROM users WHERE id=? AND is_active=1", (uid,)).fetchone()
+                    if u and cfg.valid_email(u["email"]) and u["email"] not in recipients:
+                        recipients.append(u["email"])
             if not recipients:
                 return
             ver_tag = share["version_label"] or (f"#{share['rev_num']}" if share["rev_num"] else "线上版")

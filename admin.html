@@ -1267,6 +1267,9 @@ new Vue({
           field('inject_watermark','显示接收人水印','checkbox'),
           field('watermark_text','自定义水印文字','text',{when:'inject_watermark',maxlength:100,placeholder:'留空则默认显示接收人'}),field('notify_email','访问时提醒组成员','checkbox'),
           field('allow_annotations','允许客户在线标记与备注','checkbox'),
+          field('annotate_notify_enabled','客户标记后发送邮件通知','checkbox',{when:'allow_annotations'}),
+          field('annotate_notify_members','通知范围包含项目全体成员（不勾选仅通知主负责人与创建人）','checkbox',{when:'annotate_notify_enabled'}),
+          field('annotate_notify_interval','标记通知聚合周期','select',{when:'annotate_notify_enabled',options:[[0,'立即发送'],[60,'每 1 分钟汇总'],[300,'每 5 分钟汇总（默认）'],[900,'每 15 分钟汇总'],[1800,'每 30 分钟汇总'],[3600,'每 1 小时汇总']]}),
           field('carry_history_mode','沿用历史版本标注','select',{when:'allow_annotations',options:[['all','沿用全部批注'],['none','仅看当前版本']]})
         ];
       }
@@ -1531,8 +1534,8 @@ new Vue({
         upload:{verMajor:nextT[0],verMinor:nextT[1],verPatch:nextT[2],changelog:'',tags:'',setLive:true},
         version:{verMajor:editT[0],verMinor:editT[1],verPatch:editT[2],changelog:row.changelog||'',tags:this.parseTagList(row).join(',')},
         share:row.id
-          ? {project_id:row.project_id,version_id:row.version_id,recipient:row.recipient||'',require_passcode:!!row.require_passcode,passcode:row.passcode||'',expires_hours:'keep',max_views:Number(row.max_views||0),inject_watermark:!!row.inject_watermark,watermark_text:row.watermark_text||'',notify_email:!!row.notify_email,allow_annotations:row.allow_annotations===undefined?true:!!row.allow_annotations,carry_history_mode:row.carry_history_mode==='none'?'none':'all'}
-          : {project_id:(this.tab==='shares'&&this.shareProjectId!==null)?this.shareProjectId:this.projectId,version_id:null,recipient:'',require_passcode:true,passcode:'',expires_hours:168,max_views:0,inject_watermark:true,watermark_text:'',notify_email:false,allow_annotations:true,carry_history_mode:'all'},
+          ? {project_id:row.project_id,version_id:row.version_id,recipient:row.recipient||'',require_passcode:!!row.require_passcode,passcode:row.passcode||'',expires_hours:'keep',max_views:Number(row.max_views||0),inject_watermark:!!row.inject_watermark,watermark_text:row.watermark_text||'',notify_email:!!row.notify_email,allow_annotations:row.allow_annotations===undefined?true:!!row.allow_annotations,annotate_notify_enabled:row.annotate_notify_enabled===undefined?true:!!row.annotate_notify_enabled,annotate_notify_members:row.annotate_notify_members===undefined?true:!!row.annotate_notify_members,annotate_notify_interval:row.annotate_notify_interval===undefined||row.annotate_notify_interval===null?300:Number(row.annotate_notify_interval),carry_history_mode:row.carry_history_mode==='none'?'none':'all'}
+          : {project_id:(this.tab==='shares'&&this.shareProjectId!==null)?this.shareProjectId:this.projectId,version_id:null,recipient:'',require_passcode:true,passcode:'',expires_hours:168,max_views:0,inject_watermark:true,watermark_text:'',notify_email:false,allow_annotations:true,annotate_notify_enabled:true,annotate_notify_members:true,annotate_notify_interval:300,carry_history_mode:'all'},
         profile:{display_name:this.user.display_name||'',username:this.user.username||'',email:this.user.email||'',oldPassword:'',newPassword:''},
         user:{username:row.username||'',display_name:row.display_name||'',role:row.role||'member',email:row.email||'',password:''},
         smtp:{enabled:!!row.enabled,host:row.host||'',port:row.port||465,use_ssl:row.use_ssl!==false,username:row.username||'',password:'',from_addr:row.from_addr||'',to_addrs:row.to_addrs||''},
@@ -1614,6 +1617,9 @@ new Vue({
               watermark_text:f.watermark_text||'',
               notify_email:!!f.notify_email,
               allow_annotations:!!f.allow_annotations,
+              annotate_notify_enabled:!!f.annotate_notify_enabled,
+              annotate_notify_members:!!f.annotate_notify_members,
+              annotate_notify_interval:Number(f.annotate_notify_interval||0),
               carry_history_mode:f.carry_history_mode
             });
             feedback='分享设置已更新';
