@@ -281,7 +281,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
   function requestSnapshot() {
     return new Promise(resolve => {
       const reqId = 's_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-      const timer = setTimeout(() => { delete snapResolvers[reqId]; resolve(''); }, 1500);
+      const timer = setTimeout(() => { delete snapResolvers[reqId]; resolve(''); }, 3500);
       snapResolvers[reqId] = dataUrl => { clearTimeout(timer); resolve(dataUrl); };
       try { frame.contentWindow.postMessage({type: 'hub_snap_req', reqId}, '*'); }
       catch { clearTimeout(timer); resolve(''); }
