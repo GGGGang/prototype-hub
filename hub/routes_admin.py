@@ -525,8 +525,10 @@ class AdminRoutesMixin:
                      LEFT JOIN users u ON s.created_by=u.id"""
             params = []
             if user["role"] != "admin":
-                sql += " WHERE s.created_by=?"
-                params.append(user["id"])
+                sql += """ WHERE (p.owner_id=? OR EXISTS (
+                    SELECT 1 FROM project_members pm WHERE pm.project_id=p.id AND pm.user_id=?
+                ))"""
+                params.extend([user["id"], user["id"]])
             sql += " ORDER BY s.id DESC"
             rows = conn.execute(sql, params).fetchall()
             items = []
@@ -596,9 +598,11 @@ class AdminRoutesMixin:
                        JOIN share_links s ON l.share_id=s.id
                        LEFT JOIN projects p ON l.project_id=p.id
                        LEFT JOIN versions v ON l.version_id=v.id
-                       WHERE s.created_by=?
+                       WHERE (p.owner_id=? OR EXISTS (
+                           SELECT 1 FROM project_members pm WHERE pm.project_id=p.id AND pm.user_id=?
+                       ))
                        ORDER BY l.id DESC LIMIT ?""",
-                    (user["id"], limit),
+                    (user["id"], user["id"], limit),
                 ).fetchall()
             items = []
             for r in rows:
@@ -1376,12 +1380,11 @@ class AdminRoutesMixin:
             if not share:
                 self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "message": "链接不存在"})
                 return True
-            proj = conn.execute("SELECT * FROM projects WHERE id=?", (share["project_id"],)).fetchone()
-            if proj and proj["is_archived"]:
-                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "所属项目已归档，分享链接不可再操作"})
+            proj, _ = self._require_project_access(conn, user, share["project_id"])
+            if not proj:
                 return True
-            if user["role"] != "admin" and share["created_by"] != user["id"] and (not proj or proj["owner_id"] != user["id"]):
-                self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "message": "无权操作他人创建的分享链接"})
+            if proj["is_archived"]:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "所属项目已归档，分享链接不可再操作"})
                 return True
             body = self._read_json()
             edit_keys = {
@@ -1836,12 +1839,11 @@ class AdminRoutesMixin:
             if not share:
                 self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "message": "链接不存在"})
                 return True
-            proj = conn.execute("SELECT * FROM projects WHERE id=?", (share["project_id"],)).fetchone()
-            if proj and proj["is_archived"]:
-                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "所属项目已归档，分享链接不可再操作"})
+            proj, _ = self._require_project_access(conn, user, share["project_id"])
+            if not proj:
                 return True
-            if user["role"] != "admin" and share["created_by"] != user["id"] and (not proj or proj["owner_id"] != user["id"]):
-                self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "message": "无权删除他人创建的链接"})
+            if proj["is_archived"]:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "所属项目已归档，分享链接不可再操作"})
                 return True
             conn.execute("DELETE FROM share_links WHERE id=?", (sid,))
             record_system_log(conn, user, "SHARE_DELETE", share["project_id"], proj["name"] if proj else "", share["recipient"], f"删除分享链接（接收人：{share['recipient']}）", self._client_ip())

@@ -60,7 +60,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
 .canvas-wrap{position:relative;overflow:auto;padding:16px;display:flex;align-items:center;justify-content:center;background:#E5E6EB}
 .canvas-box{position:relative;display:inline-block;box-shadow:0 8px 24px rgba(0,0,0,.14);border-radius:6px;overflow:hidden;background:#fff;line-height:0}
 .canvas-box canvas{display:block;max-width:100%;max-height:calc(100vh - 130px);cursor:crosshair}
-.text-inline{position:absolute;z-index:10;background:transparent;border:0;padding:0;margin:0;font:600 16px Inter,-apple-system,"PingFang SC",sans-serif;line-height:1.2;outline:none;min-width:140px;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;caret-color:var(--primary)}
+.text-inline{position:absolute;z-index:10;background:transparent;border:0;padding:0;margin:0;font:600 16px Inter,-apple-system,"PingFang SC",sans-serif;line-height:1.35;outline:none;min-width:140px;resize:none;overflow:hidden;white-space:pre-wrap;word-break:break-word;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;caret-color:var(--primary)}
 .kbd{font-size:10px;color:var(--text-3);background:var(--bg-2);border:1px solid var(--border);border-radius:3px;padding:0 4px;line-height:14px;font-family:ui-monospace,monospace}
 .btn.active .kbd{background:rgba(22,93,255,.12);color:var(--primary);border-color:rgba(22,93,255,.25)}
 .editor-side{background:var(--bg-1);border-left:1px solid var(--border);padding:16px;display:flex;flex-direction:column;gap:12px;overflow-y:auto}
@@ -133,7 +133,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
         <button type="button" class="btn active" data-tool="rect" title="快捷键 R 或 2">框选框 <span class="kbd">R</span></button>
         <button type="button" class="btn" data-tool="arrow" title="快捷键 A 或 3">箭头 <span class="kbd">A</span></button>
         <button type="button" class="btn" data-tool="brush" title="快捷键 B 或 4">画笔 <span class="kbd">B</span></button>
-        <button type="button" class="btn" data-tool="text" title="快捷键 T 或 5">文字 <span class="kbd">T</span></button>
+        <button type="button" class="btn" data-tool="text" title="快捷键 T 或 5（Enter确认，Ctrl/Cmd+Enter换行）">文字 <span class="kbd">T</span></button>
         <button type="button" class="btn" data-tool="pin" title="快捷键 M 或 6">打点 <span class="kbd">M</span></button>
         <div class="colors" id="color-swatches"></div>
       </div>
@@ -149,12 +149,13 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
     <div class="canvas-wrap">
       <div class="canvas-box" id="canvas-box">
         <canvas id="board-canvas"></canvas>
-        <input id="text-inline" class="text-inline" style="display:none" placeholder="直接输入文字">
+        <textarea id="text-inline" class="text-inline" rows="1" style="display:none" placeholder="输入文字（Enter确认，Ctrl/Cmd+Enter换行）"></textarea>
       </div>
     </div>
     <div class="editor-side">
       <div style="font-size:12px;color:var(--text-3);line-height:1.5;background:var(--bg-2);padding:8px 10px;border-radius:6px">
-        已在当前画面定格截图，您可直接在左侧使用<strong>框选框、箭头、画笔、文字或打点</strong>进行标记，保存后缩放窗口不会错位。
+        已在当前画面定格截图，您可直接在左侧使用<strong>框选框、箭头、画笔、文字或打点</strong>进行标记，保存后缩放窗口不会错位。<br>
+        使用<strong>文字</strong>工具时：<code>Enter</code> 确认，<code>Ctrl/Cmd + Enter</code> 换行（触边自动换行）。
       </div>
       <label style="flex:1">问题描述 / 修改建议
         <textarea id="editor-content" style="flex:1;min-height:180px;resize:none" placeholder="选填：可结合左侧截图标记说明需要调整的内容（Ctrl/Cmd + Enter 提交）"></textarea>
@@ -440,14 +441,20 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
       ctx.stroke();
     } else if (op.type === 'text' && op.text) {
       const fs = Math.round(16 * sc);
-      ctx.font = `600 ${fs}px Inter, -apple-system, "PingFang SC", sans-serif`;
+      const font = `600 ${fs}px Inter, -apple-system, "PingFang SC", sans-serif`;
+      const maxW = op.maxW ? op.maxW * sc : Math.max(120 * sc, board.width - op.x - 12 * sc);
+      const lines = wrapTextLines(op.text, maxW, font);
+      const lh = Math.round(fs * 1.35);
+      ctx.font = font;
       ctx.textBaseline = 'top';
       ctx.lineWidth = 3.5 * sc;
       ctx.lineJoin = 'round';
       ctx.strokeStyle = 'rgba(255,255,255,0.94)';
-      ctx.strokeText(op.text, op.x, op.y);
-      ctx.fillStyle = op.color;
-      ctx.fillText(op.text, op.x, op.y);
+      lines.forEach((ln, idx) => {
+        ctx.strokeText(ln, op.x, op.y + idx * lh);
+        ctx.fillStyle = op.color;
+        ctx.fillText(ln, op.x, op.y + idx * lh);
+      });
     } else if (op.type === 'pin') {
       ctx.beginPath();
       ctx.arc(op.x, op.y, 12 * sc, 0, Math.PI * 2);
@@ -464,6 +471,28 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
     ctx.restore();
   }
 
+  function wrapTextLines(text, maxWidth, font) {
+    ctx.save();
+    ctx.font = font;
+    const lines = [];
+    for (const para of String(text || '').split('\n')) {
+      if (!para) { lines.push(''); continue; }
+      let cur = '';
+      for (const ch of para) {
+        const test = cur + ch;
+        if (cur && maxWidth > 0 && ctx.measureText(test).width > maxWidth) {
+          lines.push(cur);
+          cur = ch;
+        } else {
+          cur = test;
+        }
+      }
+      if (cur) lines.push(cur);
+    }
+    ctx.restore();
+    return lines.length ? lines : [''];
+  }
+
   function opBounds(op) {
     if (op.type === 'rect') return {x: op.x, y: op.y, w: op.w, h: op.h};
     if (op.type === 'arrow') {
@@ -476,9 +505,14 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
       return {x: minX, y: minY, w: Math.max(8, maxX - minX), h: Math.max(8, maxY - minY)};
     }
     if (op.type === 'text' && op.text) {
-      ctx.save(); ctx.font = '600 16px Inter, -apple-system, "PingFang SC", sans-serif';
-      const w = ctx.measureText(op.text).width; ctx.restore();
-      return {x: op.x, y: op.y, w: Math.max(16, w), h: 20};
+      const font = '600 16px Inter, -apple-system, "PingFang SC", sans-serif';
+      const maxW = op.maxW || Math.max(120, board.width - op.x - 12);
+      const lines = wrapTextLines(op.text, maxW, font);
+      ctx.save(); ctx.font = font;
+      let maxLineW = 16;
+      lines.forEach(ln => { maxLineW = Math.max(maxLineW, ctx.measureText(ln).width); });
+      ctx.restore();
+      return {x: op.x, y: op.y, w: maxLineW, h: Math.max(22, lines.length * 22)};
     }
     return {x: op.x - 13, y: op.y - 13, w: 26, h: 26};
   }
@@ -552,14 +586,22 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
       if (textInline.style.display !== 'none') commitTextMark();
       const r = board.getBoundingClientRect();
       const cssScale = (r.height || board.height) / (board.height || 1);
-      state.pendingTextPt = {x: pt.x, y: Math.max(0, pt.y - 9), cssX: pt.cssX, cssY: pt.cssY};
+      const safeCssX = Math.min(pt.cssX, Math.max(10, board.clientWidth - 180));
+      const safeCssY = Math.min(Math.max(2, pt.cssY - 9 * cssScale), Math.max(10, board.clientHeight - 28));
+      const maxCssW = Math.max(140, board.clientWidth - safeCssX - 12);
+      const logicX = safeCssX / ((r.width || board.width) / (board.width || 1));
+      const logicMaxW = maxCssW / ((r.width || board.width) / (board.width || 1));
+      state.pendingTextPt = {x: logicX, y: Math.max(0, pt.y - 9), maxW: logicMaxW};
       textInline.style.color = state.color;
       textInline.style.fontSize = Math.max(12, Math.round(16 * cssScale)) + 'px';
-      textInline.style.left = Math.min(pt.cssX, Math.max(10, board.clientWidth - 140)) + 'px';
-      textInline.style.top = Math.min(Math.max(2, pt.cssY - 9 * cssScale), Math.max(10, board.clientHeight - 24)) + 'px';
+      textInline.style.left = safeCssX + 'px';
+      textInline.style.top = safeCssY + 'px';
+      textInline.style.width = maxCssW + 'px';
+      textInline.style.maxWidth = maxCssW + 'px';
+      textInline.style.height = 'auto';
       textInline.style.display = 'block';
       textInline.value = '';
-      setTimeout(() => textInline.focus(), 0);
+      setTimeout(() => { textInline.focus(); textInline.style.height = textInline.scrollHeight + 'px'; }, 0);
       return;
     }
     if (state.tool === 'pin') {
@@ -625,15 +667,29 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
     const txt = textInline.value.trim();
     textInline.style.display = 'none';
     if (txt && state.pendingTextPt) {
-      state.ops.push({type: 'text', color: state.color, x: state.pendingTextPt.x, y: state.pendingTextPt.y, text: txt});
+      state.ops.push({type: 'text', color: state.color, x: state.pendingTextPt.x, y: state.pendingTextPt.y, maxW: state.pendingTextPt.maxW, text: txt});
       state.selectedIdx = state.ops.length - 1;
       updateSelectionUi();
       redrawBoard();
     }
     state.pendingTextPt = null;
   }
+  textInline.addEventListener('input', () => {
+    textInline.style.height = 'auto';
+    textInline.style.height = textInline.scrollHeight + 'px';
+  });
   textInline.addEventListener('blur', commitTextMark);
   textInline.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || e.shiftKey)) {
+      e.preventDefault();
+      const start = textInline.selectionStart;
+      const end = textInline.selectionEnd;
+      textInline.value = textInline.value.slice(0, start) + '\n' + textInline.value.slice(end);
+      textInline.selectionStart = textInline.selectionEnd = start + 1;
+      textInline.style.height = 'auto';
+      textInline.style.height = textInline.scrollHeight + 'px';
+      return;
+    }
     if (e.key === 'Enter') { e.preventDefault(); commitTextMark(); }
     if (e.key === 'Escape') { textInline.style.display = 'none'; state.pendingTextPt = null; }
   });
