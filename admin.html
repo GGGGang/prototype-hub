@@ -223,6 +223,20 @@ input[type=checkbox]{accent-color:var(--color-primary)}
 .anno-inspect-dialog .el-dialog__body{display:flex;flex-direction:column}
 .anno-lightbox{position:fixed;inset:0;z-index:3000;background:rgba(15,23,42,.82);display:flex;align-items:center;justify-content:center;padding:24px;cursor:zoom-out}
 .anno-lightbox img{max-width:96vw;max-height:94vh;object-fit:contain;border-radius:6px;box-shadow:0 12px 36px rgba(0,0,0,.4)}
+.rich-editor-box{border:1px solid var(--color-border);border-radius:6px;background:var(--color-bg-1);overflow:hidden;transition:border-color .15s}
+.rich-editor-box:focus-within{border-color:var(--color-primary)}
+.rich-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:2px;padding:4px 6px;background:var(--color-bg-2);border-bottom:1px solid var(--color-border)}
+.rich-toolbar button{min-width:26px;height:24px;padding:0 6px;border:0;border-radius:4px;background:transparent;color:var(--color-text-2);font-size:12px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.rich-toolbar button:hover{background:rgba(22,93,255,.08);color:var(--color-primary)}
+.rich-toolbar .sep{width:1px;height:14px;background:var(--color-border);margin:0 3px}
+.rich-editor-area{min-height:76px;max-height:180px;overflow-y:auto;padding:8px 10px;font-size:13px;line-height:1.55;color:var(--color-text-1);outline:none;word-break:break-word}
+.rich-editor-area:empty::before{content:attr(data-placeholder);color:var(--color-text-4);pointer-events:none}
+.rich-editor-area ul,.rich-editor-area ol,.rich-content ul,.rich-content ol{margin:4px 0;padding-left:18px}
+.rich-editor-area blockquote,.rich-content blockquote{margin:4px 0;padding:4px 8px;border-left:3px solid var(--color-primary);background:rgba(22,93,255,.04);color:var(--color-text-2)}
+.rich-content{font-size:12.5px;line-height:1.55;word-break:break-word;color:var(--color-text-1)}
+.rich-content p{margin:0 0 4px}.rich-content p:last-child{margin-bottom:0}
+.rich-editor-area img,.rich-content img{max-width:100%;height:auto;border-radius:6px;border:1px solid var(--color-border);margin:6px 0;display:block}
+.rich-content img{cursor:zoom-in}
 .mobile-nav-fab,.sidebar-backdrop{display:none}
 @media (max-width:960px){
   .layout{flex-direction:column}
@@ -955,7 +969,7 @@ input[type=checkbox]{accent-color:var(--color-primary)}
   </el-dialog>
 
   <el-dialog v-if="user && annoInspect" :visible.sync="annoDialog" :title="'标注详情 · ' + (annoInspect.project_name || '') + ' ' + (annoInspect.origin_version_label || '')" custom-class="anno-inspect-dialog">
-    <div style="display:grid;grid-template-columns:1fr 340px;gap:16px;flex:1;min-height:0">
+    <div style="display:grid;grid-template-columns:1fr 380px;gap:16px;flex:1;min-height:0">
       <div @wheel="onAnnoWheel" @mousedown="startAnnoPan" @mousemove="moveAnnoPan" @mouseup="endAnnoPan" @mouseleave="endAnnoPan"
            style="position:relative;border:1px solid var(--color-border);border-radius:8px;overflow:hidden;background:#F7F8FA;display:flex;align-items:center;justify-content:center;min-height:60vh;user-select:none"
            :style="{cursor:annoInspect.has_snapshot?(annoPanning?'grabbing':'grab'):'default'}">
@@ -977,36 +991,82 @@ input[type=checkbox]{accent-color:var(--color-primary)}
           <div v-else class="empty">原版本文件已不存在</div>
         </template>
       </div>
-      <div style="display:flex;flex-direction:column;gap:12px;overflow-y:auto">
-        <div class="panel" style="margin:0">
+      <div style="display:flex;flex-direction:column;gap:12px;overflow-y:auto;padding-right:4px;min-height:0">
+        <div class="panel" style="margin:0;flex-shrink:0">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
             <span class="muted">备注人：{{ annoInspect.author_name || '访客' }} · {{ annoInspect.created_at }}</span>
             <span class="tag" :class="annoInspect.status==='resolved'?'live':'warn'">{{ annoInspect.status==='resolved'?'已完成':'待处理' }}</span>
           </div>
           <div style="font-size:13px;line-height:1.6;color:var(--color-text-1);white-space:pre-wrap;word-break:break-word;background:var(--color-bg-2);padding:10px;border-radius:6px">{{ annoInspect.content || '（仅截图标记）' }}</div>
         </div>
-        <div class="panel" style="margin:0;flex:1;display:flex;flex-direction:column;gap:12px">
+        <div class="panel" style="margin:0;flex-shrink:0;display:flex;flex-direction:column;gap:10px">
           <label class="field" style="margin:0">回复客户说明（客户可见）
-            <textarea v-model.trim="annoReplyDraft" rows="4" placeholder="填写给客户查看的修改答复，如：已在 1.1.1 调整" :disabled="!!annoInspect.project_archived"></textarea>
-          </label>
-          <label class="field" style="margin:0">内部处理说明（仅内部可见）
-            <textarea v-model.trim="annoInternalDraft" rows="4" placeholder="记录仅团队内部可见的技术或排期备注" :disabled="!!annoInspect.project_archived"></textarea>
+            <textarea v-model.trim="annoReplyDraft" rows="3" placeholder="填写给客户查看的修改答复，如：已在 1.1.1 调整" :disabled="!!annoInspect.project_archived"></textarea>
           </label>
           <div v-if="annoInspect.handled_by" class="muted">处理人：{{ annoInspect.handled_by }} · {{ annoInspect.handled_at }}</div>
-          <div style="margin-top:auto;display:flex;gap:8px;justify-content:flex-end">
+          <div style="display:flex;gap:8px;justify-content:flex-end">
             <button v-if="!annoInspect.project_archived" type="button" class="primary" @click="saveAnnoInspect(annoInspect.status==='resolved'?'open':'resolved')">{{ annoInspect.status==='resolved'?'重新打开':'标记完成' }}</button>
             <button v-if="!annoInspect.project_archived" type="button" @click="saveAnnoInspect(annoInspect.status)">保存说明</button>
+          </div>
+        </div>
+        <div class="panel" style="margin:0;flex-shrink:0;display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <strong style="font-size:13px">内部团队协同（仅团队可见）</strong>
+            <span class="muted" style="font-size:12px">{{ annoReplies.length }} 条</span>
+          </div>
+          <div v-if="annoReplyLoading" class="muted" style="font-size:12px">加载中...</div>
+          <div v-else-if="!annoReplies.length" class="muted" style="font-size:12px;background:var(--color-bg-2);padding:10px;border-radius:6px;text-align:center">暂无内部协同记录，可在下方编辑器图文混排或粘贴多张截图</div>
+          <div v-else style="display:flex;flex-direction:column;gap:8px">
+            <div v-for="r in annoReplies" :key="r.id" style="background:var(--color-bg-2);padding:10px;border-radius:6px;border:1px solid var(--color-border)">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:12px">
+                <span><strong>{{ r.author_name }}</strong> <span class="muted">· {{ r.created_at }}</span></span>
+                <button v-if="r.can_delete && !annoInspect.project_archived" type="button" class="text-btn danger" style="padding:0;font-size:12px" @click="deleteAnnoReply(r)">删除</button>
+              </div>
+              <div v-if="r.content" class="rich-content" @click="onRichReplyClick" v-html="sanitizeRichHtml(r.content)"></div>
+              <img v-if="r.has_image && r.image_url" :src="r.image_url" @click="annoLightboxSrc=r.image_url" style="max-width:100%;height:auto;border-radius:6px;border:1px solid var(--color-border);margin-top:6px;cursor:zoom-in;display:block">
+            </div>
+          </div>
+          <div v-if="!annoInspect.project_archived" style="display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--color-border);padding-top:10px">
+            <div class="rich-editor-box">
+              <div class="rich-toolbar" @mousedown.prevent>
+                <button type="button" title="加粗" @click="execReplyFormat('bold')"><b>B</b></button>
+                <button type="button" title="斜体" @click="execReplyFormat('italic')"><i>I</i></button>
+                <button type="button" title="下划线" @click="execReplyFormat('underline')"><u>U</u></button>
+                <button type="button" title="删除线" @click="execReplyFormat('strikeThrough')"><s>S</s></button>
+                <span class="sep"></span>
+                <button type="button" title="无序列表" @click="execReplyFormat('insertUnorderedList')">• 列表</button>
+                <button type="button" title="有序列表" @click="execReplyFormat('insertOrderedList')">1. 列表</button>
+                <button type="button" title="黄色高亮" @click="execReplyFormat('hiliteColor','#FFF3BF')">高亮</button>
+                <button type="button" title="清除格式" @click="execReplyFormat('removeFormat')">清除</button>
+                <span class="sep"></span>
+                <label style="display:inline-flex;align-items:center;padding:0 6px;height:24px;font-size:12px;color:var(--color-primary);cursor:pointer;border-radius:4px">
+                  <input type="file" accept="image/png,image/jpeg,image/webp" multiple style="display:none" @change="onAnnoReplyFile">
+                  <span>+ 插入图片</span>
+                </label>
+              </div>
+              <div ref="annoReplyEditor" class="rich-editor-area" contenteditable="true"
+                   data-placeholder="支持文字与多张截图混排，可直接 Ctrl/Cmd+V 连续粘贴多张截图（Ctrl/Cmd+Enter 发送）"
+                   @input="onAnnoReplyInput"
+                   @paste="onAnnoReplyPaste"
+                   @keydown.ctrl.enter.prevent="submitAnnoReply"
+                   @keydown.meta.enter.prevent="submitAnnoReply"></div>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+              <span class="muted" style="font-size:11.5px">支持图文混排 · 最多 10 张图</span>
+              <button type="button" class="primary" :disabled="annoReplySubmitting || !annoReplyHasText" @click="submitAnnoReply">{{ annoReplySubmitting ? '发送中...' : '发送内部备注' }}</button>
+            </div>
           </div>
         </div>
       </div>
     </div>
   </el-dialog>
+  <div v-if="annoLightboxSrc" class="anno-lightbox" @click="annoLightboxSrc=''"><img :src="annoLightboxSrc"></div>
 
 </div>
 <script src="/assets/libs.js"></script>
 <script>
 const names = {VERIFY_OK:'分享码通过',VERIFY_FAIL:'分享码错误',VIEW_HTML:'打开原型',ACTION:'原型操作',ANNOTATE:'提交标注',BLOCKED:'拦截访问'};
-const sysNames = {PROJECT_CREATE:'新建项目',PROJECT_UPDATE:'更新项目',PROJECT_ARCHIVE:'归档项目',PROJECT_RESTORE:'撤销归档',PROJECT_DELETE:'删除项目',VERSION_PUBLISH:'发布版本',VERSION_LIVE:'线上切换',VERSION_UPDATE:'编辑版本',VERSION_DELETE:'删除版本',SHARE_CREATE:'新建分享',SHARE_UPDATE:'分享状态',SHARE_DELETE:'删除分享',ANNOTATE_RESOLVE:'完成标注',ANNOTATE_UPDATE:'更新标注',ANNOTATE_DELETE:'删除标注',USER_CREATE:'新建账号',USER_RESET_PWD:'重置密码',USER_DELETE:'删除账号',PROFILE_UPDATE:'更新资料',SYSTEM_CONFIG:'平台配置'};
+const sysNames = {PROJECT_CREATE:'新建项目',PROJECT_UPDATE:'更新项目',PROJECT_ARCHIVE:'归档项目',PROJECT_RESTORE:'撤销归档',PROJECT_DELETE:'删除项目',VERSION_PUBLISH:'发布版本',VERSION_LIVE:'线上切换',VERSION_UPDATE:'编辑版本',VERSION_DELETE:'删除版本',SHARE_CREATE:'新建分享',SHARE_UPDATE:'分享状态',SHARE_DELETE:'删除分享',ANNOTATE_RESOLVE:'完成标注',ANNOTATE_UPDATE:'更新标注',ANNOTATE_DELETE:'删除标注',ANNO_REPLY:'内部协同备注',USER_CREATE:'新建账号',USER_RESET_PWD:'重置密码',USER_DELETE:'删除账号',PROFILE_UPDATE:'更新资料',SYSTEM_CONFIG:'平台配置'};
 const roles = [['member','成员'],['admin','子管理员']];
 const field = (key,label,type='text',extra={}) => ({key,label,type,...extra});
 const required = {required:true};
@@ -1051,7 +1111,7 @@ new Vue({
     projects:[],projectArchiveTab:'active',userOptions:[],projectId:null,versions:[],versionTagFilter:[],versionLabelFilter:[],versionChangelogFilter:'',presetTags:['里程碑','评审定稿','内测','客户演示'],versionPage:1,versionPageSize:10,
     shares:[],shareProjectId:null,shareRecipientFilter:'',shareVersionFilter:[],sharePage:1,sharePageSize:10,logs:[],logProjectFilter:[],logVersionFilter:[],eventFilter:[],logKeyword:'',logPage:1,logPageSize:20,eventNames:names,
     sysLogs:[],sysActionFilter:[],sysLogKeyword:'',sysLogPage:1,sysLogPageSize:20,sysActionNames:sysNames,
-    annotations:[],annoProjectId:null,annoStatusFilter:'',annoKeyword:'',annoPage:1,annoPageSize:20,annoToolNames:{pin:'打点',rect:'框选',arrow:'箭头',brush:'画笔'},annoDialog:false,annoInspect:null,annoReplyDraft:'',annoInternalDraft:'',annoZoom:1,annoPanX:0,annoPanY:0,annoPanning:false,annoPanStart:null,
+    annotations:[],annoProjectId:null,annoStatusFilter:'',annoKeyword:'',annoPage:1,annoPageSize:20,annoToolNames:{pin:'打点',rect:'框选',arrow:'箭头',brush:'画笔'},annoDialog:false,annoInspect:null,annoReplyDraft:'',annoReplies:[],annoReplyText:'',annoReplyHasText:false,annoReplyLoading:false,annoReplySubmitting:false,annoLightboxSrc:'',annoZoom:1,annoPanX:0,annoPanY:0,annoPanning:false,annoPanStart:null,
     users:[],userPage:1,userPageSize:10,smtp:{},systemConfig:{default_password:'123456',public_base_url:''},forcePwdDialog:false,forcePwdError:'',forcePwdForm:{oldPassword:'',newPassword:'',confirmPassword:''},showToken:false,apiTokens:[],newTokenName:'',createdTokenPlain:'',showCommand:false,cliDialog:false,cliLabel:'',cliNote:'',dialog:false,dialogType:'',formId:0,form:{},formError:'',file:null,rowId:null,pendingLiveAfterEdit:false,shareVersions:[],
     inviteDialog:false,invite:''
   },
@@ -1737,9 +1797,174 @@ new Vue({
     openAnnoInspect(row){
       this.annoInspect=row;
       this.annoReplyDraft=row.reply_note||'';
-      this.annoInternalDraft=row.internal_note||'';
+      this.annoReplyText='';
+      this.annoReplyHasText=false;
+      this.annoLightboxSrc='';
+      this.annoReplies=[];
       this.resetAnnoView();
       this.annoDialog=true;
+      this.$nextTick(()=>{if(this.$refs.annoReplyEditor)this.$refs.annoReplyEditor.innerHTML='';});
+      this.loadAnnoReplies(row.id);
+    },
+    execReplyFormat(cmd,val){
+      const el=this.$refs.annoReplyEditor;
+      if(!el)return;
+      el.focus();
+      document.execCommand(cmd,false,val||null);
+      this.onAnnoReplyInput();
+    },
+    onAnnoReplyInput(){
+      const el=this.$refs.annoReplyEditor;
+      if(!el){this.annoReplyText='';this.annoReplyHasText=false;return;}
+      this.annoReplyText=el.innerHTML;
+      const txt=(el.textContent||'').replace(/\u200B/g,'').trim();
+      const hasImg=!!el.querySelector('img');
+      this.annoReplyHasText=!!(txt || hasImg);
+      if(!txt && !hasImg && !el.querySelector('ul,ol,li')){el.innerHTML='';this.annoReplyText='';}
+    },
+    onRichReplyClick(e){
+      if(e && e.target && e.target.tagName==='IMG' && e.target.src){
+        this.annoLightboxSrc=e.target.src;
+      }
+    },
+    sanitizeRichHtml(raw){
+      if(!raw)return '';
+      const str=String(raw);
+      if(!/[<>]/.test(str))return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>');
+      const doc=new DOMParser().parseFromString(str,'text/html');
+      const allow=new Set(['B','STRONG','I','EM','U','S','STRIKE','DEL','BR','P','DIV','UL','OL','LI','BLOCKQUOTE','CODE','PRE','SPAN','FONT','IMG']);
+      const cleanNode=node=>{
+        const children=Array.from(node.childNodes);
+        for(const ch of children){
+          if(ch.nodeType===3)continue;
+          if(ch.nodeType!==1){ch.remove();continue;}
+          if(!allow.has(ch.tagName)){
+            const frag=doc.createDocumentFragment();
+            while(ch.firstChild)frag.appendChild(ch.firstChild);
+            ch.replaceWith(frag);
+            cleanNode(node);
+            continue;
+          }
+          if(ch.tagName==='IMG'){
+            const src=(ch.getAttribute('src')||'').trim();
+            if(!/^(data:image\/(png|jpeg|jpg|webp);base64,|\/api\/annotation-replies\/\d+\/image(?:\/\d+)?$)/i.test(src)){
+              ch.remove();
+              continue;
+            }
+            for(const attr of Array.from(ch.attributes)){
+              if(attr.name.toLowerCase()!=='src')ch.removeAttribute(attr.name);
+            }
+            continue;
+          }
+          for(const attr of Array.from(ch.attributes)){
+            const n=attr.name.toLowerCase();
+            if(n==='style'){
+              const bg=ch.style && ch.style.backgroundColor ? ch.style.backgroundColor : '';
+              const col=ch.style && ch.style.color ? ch.style.color : '';
+              ch.removeAttribute('style');
+              if(bg)ch.style.backgroundColor=bg;
+              if(col)ch.style.color=col;
+            }else if(n==='color' && ch.tagName==='FONT'){
+              // 保留 font color
+            }else{
+              ch.removeAttribute(attr.name);
+            }
+          }
+          cleanNode(ch);
+        }
+      };
+      cleanNode(doc.body);
+      return doc.body.innerHTML;
+    },
+    async loadAnnoReplies(aid){
+      if(!aid)return;
+      this.annoReplyLoading=true;
+      try{
+        const res=await this.api('/api/annotations/'+aid+'/replies');
+        if(this.annoInspect && this.annoInspect.id===aid){
+          this.annoReplies=res.items||[];
+        }
+      }catch(e){
+        this.toastError(e.message||'加载内部协同记录失败');
+      }finally{
+        this.annoReplyLoading=false;
+      }
+    },
+    _insertAnnoReplyImage(dataUrl){
+      const el=this.$refs.annoReplyEditor;
+      if(!el || !dataUrl)return;
+      if(el.querySelectorAll('img').length>=10){
+        return this.toastError('单条协同最多插入 10 张图片');
+      }
+      el.focus();
+      const sel=window.getSelection();
+      if(!sel || !sel.rangeCount || !el.contains(sel.anchorNode)){
+        const range=document.createRange();
+        range.selectNodeContents(el);
+        range.collapse(false);
+        if(sel){sel.removeAllRanges();sel.addRange(range);}
+      }
+      document.execCommand('insertHTML',false,'<img src="'+dataUrl+'"><div><br></div>');
+      this.onAnnoReplyInput();
+    },
+    _readAnnoReplyImageFile(file){
+      if(!file)return;
+      if(!/^image\/(png|jpeg|jpg|webp)$/i.test(file.type||'')){
+        return this.toastError('仅支持 PNG/JPG/WebP 格式图片');
+      }
+      if(file.size>5*1024*1024){
+        return this.toastError('单张图片大小不能超过 5MB');
+      }
+      const reader=new FileReader();
+      reader.onload=()=>{this._insertAnnoReplyImage(String(reader.result||''));};
+      reader.readAsDataURL(file);
+    },
+    onAnnoReplyFile(e){
+      const files=(e&&e.target&&e.target.files)||[];
+      for(let i=0;i<files.length;i++)this._readAnnoReplyImageFile(files[i]);
+      if(e&&e.target)e.target.value='';
+    },
+    onAnnoReplyPaste(e){
+      const items=(e&&e.clipboardData&&e.clipboardData.items)||[];
+      let handled=false;
+      for(let i=0;i<items.length;i++){
+        if(items[i].type && items[i].type.indexOf('image/')===0){
+          const f=items[i].getAsFile();
+          if(f){e.preventDefault();handled=true;this._readAnnoReplyImageFile(f);}
+        }
+      }
+      if(!handled){
+        this.$nextTick(()=>this.onAnnoReplyInput());
+      }
+    },
+    async submitAnnoReply(){
+      if(!this.annoInspect || this.annoReplySubmitting)return;
+      const el=this.$refs.annoReplyEditor;
+      const rawHtml=el ? el.innerHTML : (this.annoReplyText||'');
+      const content=this.sanitizeRichHtml(rawHtml).trim();
+      const plain=el ? (el.textContent||'').trim() : content.replace(/<[^>]+>/g,'').trim();
+      const hasImg=el ? !!el.querySelector('img') : /<img\b/i.test(content);
+      if(!plain && !hasImg)return this.toastError('请输入协同备注或插入图片');
+      this.annoReplySubmitting=true;
+      try{
+        const res=await this.api('/api/annotations/'+this.annoInspect.id+'/replies','POST',{content});
+        if(res && res.item)this.annoReplies.push(res.item);
+        this.annoReplyText='';
+        this.annoReplyHasText=false;
+        if(el)el.innerHTML='';
+        this.toastSuccess('内部协同备注已发送');
+      }catch(e){
+        this.toastError(e.message||'发送失败');
+      }finally{
+        this.annoReplySubmitting=false;
+      }
+    },
+    deleteAnnoReply(r){
+      return this.confirmed('确定删除这条内部协同备注吗？',async()=>{
+        await this.api('/api/annotation-replies/'+r.id,'DELETE');
+        this.annoReplies=this.annoReplies.filter(x=>x.id!==r.id);
+        this.toastSuccess('已删除');
+      });
     },
     resetAnnoView(){
       this.annoZoom=1;this.annoPanX=0;this.annoPanY=0;this.annoPanning=false;this.annoPanStart=null;
@@ -1779,7 +2004,7 @@ new Vue({
     },
     saveAnnoInspect(nextStatus){
       return this.action(async()=>{
-        await this.api('/api/annotations/'+this.annoInspect.id,'PUT',{status:nextStatus,reply_note:this.annoReplyDraft,internal_note:this.annoInternalDraft});
+        await this.api('/api/annotations/'+this.annoInspect.id,'PUT',{status:nextStatus,reply_note:this.annoReplyDraft});
         this.toastSuccess(nextStatus==='resolved'?'已标记为完成':'已更新标注状态');
         this.annoDialog=false;
         await this.refresh();

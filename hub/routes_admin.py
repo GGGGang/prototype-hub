@@ -1,5 +1,6 @@
 """管理后台 API 路由 Mixin（鉴权、项目/版本、分享管理、标注处理、用户与系统设置、审计日志）。"""
 
+import base64
 import hashlib
 import hmac
 import html
@@ -19,6 +20,17 @@ from pathlib import Path
 from . import config as cfg
 from . import db as db_mod
 from . import mailer as mail_mod
+
+
+def _sanitize_rich_html(raw: str) -> str:
+    """对内部协同富文本做基础安全清洗，剥离脚本、危险标签及事件属性。"""
+    if not raw:
+        return ""
+    cleaned = re.sub(r"<\s*(script|style|iframe|object|embed|svg|math)[^>]*>.*?<\s*/\s*\1\s*>", "", raw, flags=re.I | re.S)
+    cleaned = re.sub(r"<\s*(script|style|iframe|object|embed|svg|math)[^>]*\/?\s*>", "", cleaned, flags=re.I)
+    cleaned = re.sub(r"""\s+on[a-z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)""", "", cleaned, flags=re.I)
+    cleaned = re.sub(r"""\s+(href|src)\s*=\s*(?:"\s*javascript:[^"]*"|'\s*javascript:[^']*')""", "", cleaned, flags=re.I)
+    return cleaned.strip()
 from .config import (
     LOGIN_CODE_ATTEMPTS,
     LOGIN_CODE_COOLDOWN,
@@ -622,6 +634,64 @@ class AdminRoutesMixin:
             self._send_json(HTTPStatus.OK, {"ok": True, "items": [dict(r) for r in rows]})
             return True
 
+        m_rep_list = re.fullmatch(r"/api/annotations/(\d+)/replies", path)
+        if m_rep_list:
+            user = self._require_user(conn)
+            if not user:
+                return True
+            aid = int(m_rep_list.group(1))
+            anno = conn.execute("SELECT id, project_id FROM share_annotations WHERE id=?", (aid,)).fetchone()
+            if not anno:
+                self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "message": "标注不存在"})
+                return True
+            proj, _ = self._require_project_access(conn, user, anno["project_id"])
+            if not proj:
+                return True
+            rows = conn.execute(
+                "SELECT id, annotation_id, project_id, user_id, author_name, content, image_path, created_at FROM annotation_replies WHERE annotation_id=? ORDER BY id ASC",
+                (aid,),
+            ).fetchall()
+            items = []
+            for r in rows:
+                d = dict(r)
+                d["has_image"] = bool(d.get("image_path"))
+                d["image_url"] = f"/api/annotation-replies/{d['id']}/image" if d["has_image"] else ""
+                d["can_delete"] = (user["role"] == "admin" or d["user_id"] == user["id"] or proj["owner_id"] == user["id"])
+                items.append(d)
+            self._send_json(HTTPStatus.OK, {"ok": True, "items": items})
+            return True
+
+        m_rep_img = re.fullmatch(r"/api/annotation-replies/(\d+)/image(?:/(\d+))?", path)
+        if m_rep_img:
+            user = self._require_user(conn)
+            if not user:
+                return True
+            rid = int(m_rep_img.group(1))
+            idx_str = m_rep_img.group(2)
+            rep = conn.execute("SELECT id, project_id, image_path FROM annotation_replies WHERE id=?", (rid,)).fetchone()
+            if not rep:
+                self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "message": "图片不存在"})
+                return True
+            proj, _ = self._require_project_access(conn, user, rep["project_id"])
+            if not proj:
+                return True
+            fpath = None
+            if idx_str is not None:
+                for ext_cand in ("png", "jpg", "webp"):
+                    cand = cfg.SNAPSHOTS_DIR / f"reply_{rid}_{int(idx_str)}.{ext_cand}"
+                    if cand.is_file():
+                        fpath = cand
+                        break
+            elif rep["image_path"]:
+                fpath = cfg.DATA_DIR / rep["image_path"]
+            if not fpath or not fpath.is_file():
+                self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "message": "图片文件不存在"})
+                return True
+            ext = fpath.suffix.lower()
+            ctype = "image/png" if ext == ".png" else ("image/webp" if ext == ".webp" else "image/jpeg")
+            self._send_bytes(HTTPStatus.OK, fpath.read_bytes(), ctype)
+            return True
+
         if path == "/api/tokens":
             user = self._require_user(conn)
             if not user:
@@ -653,6 +723,36 @@ class AdminRoutesMixin:
                 smtp_cfg["password_set"] = True
                 smtp_cfg["password"] = ""
             self._send_json(HTTPStatus.OK, {"ok": True, "config": smtp_cfg})
+            return True
+        m_rep_del = re.fullmatch(r"/api/annotation-replies/(\d+)", path)
+        if m_rep_del:
+            user = self._require_user(conn)
+            if not user:
+                return True
+            rid = int(m_rep_del.group(1))
+            rep = conn.execute("SELECT * FROM annotation_replies WHERE id=?", (rid,)).fetchone()
+            if not rep:
+                self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "message": "协同备注不存在"})
+                return True
+            proj, _ = self._require_project_access(conn, user, rep["project_id"])
+            if not proj:
+                return True
+            if user["role"] != "admin" and rep["user_id"] != user["id"] and proj["owner_id"] != user["id"]:
+                self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "message": "无权删除他人协同备注"})
+                return True
+            if rep["image_path"]:
+                try:
+                    (cfg.DATA_DIR / rep["image_path"]).unlink(missing_ok=True)
+                except Exception:
+                    pass
+            try:
+                for extra_img in cfg.SNAPSHOTS_DIR.glob(f"reply_{rid}_*"):
+                    extra_img.unlink(missing_ok=True)
+            except Exception:
+                pass
+            conn.execute("DELETE FROM annotation_replies WHERE id=?", (rid,))
+            conn.commit()
+            self._send_json(HTTPStatus.OK, {"ok": True})
             return True
         m_tok = re.fullmatch(r"/api/tokens/(\d+)", path)
         if m_tok:
@@ -1075,6 +1175,102 @@ class AdminRoutesMixin:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": f"用户名 {username} 已存在"})
             return True
 
+        m_rep_post = re.fullmatch(r"/api/annotations/(\d+)/replies", path)
+        if m_rep_post:
+            user = self._require_user(conn)
+            if not user:
+                return True
+            aid = int(m_rep_post.group(1))
+            anno = conn.execute("SELECT id, project_id FROM share_annotations WHERE id=?", (aid,)).fetchone()
+            if not anno:
+                self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "message": "标注不存在"})
+                return True
+            proj, _ = self._require_project_access(conn, user, anno["project_id"])
+            if not proj:
+                return True
+            body = self._read_json()
+            content = _sanitize_rich_html((body.get("content") or "").strip())
+            image_data = (body.get("image_data") or "").strip()
+            plain_check = re.sub(r"<[^>]+>", "", content).replace("&nbsp;", " ").strip()
+            has_inline_img = bool(re.search(r"<img\b[^>]*>", content, re.I))
+            if not plain_check and not has_inline_img and not image_data:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "请填写协同备注内容或插入图片"})
+                return True
+
+            # 提取富文本内嵌的多张 base64 图片，校验格式与体积后统一持久化为文件
+            inline_imgs = []
+            img_pattern = re.compile(r'src\s*=\s*(["\'])data:image/(png|jpeg|jpg|webp);base64,([^"\']+)\1', re.I)
+
+            def _collect_inline(match):
+                idx = len(inline_imgs)
+                if idx >= 10:
+                    raise ValueError("单条协同最多插入 10 张图片")
+                fmt = match.group(2).lower()
+                ext_i = "png" if fmt == "png" else ("webp" if fmt == "webp" else "jpg")
+                try:
+                    raw_b = base64.b64decode(match.group(3), validate=True)
+                except Exception:
+                    raise ValueError("内嵌图片编码格式不正确")
+                if len(raw_b) > 5 * 1024 * 1024:
+                    raise ValueError("单张图片大小不能超过 5MB")
+                inline_imgs.append((idx, ext_i, raw_b))
+                return f'src="__REPLY_IMG_{idx}__"'
+
+            try:
+                content_tpl = img_pattern.sub(_collect_inline, content)
+            except ValueError as err:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": str(err)})
+                return True
+
+            if len(content_tpl) > 10000:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "协同备注文本长度不能超过 10000 个字符"})
+                return True
+            raw_img = None
+            ext = "jpg"
+            if image_data:
+                m_img = re.match(r"^data:image/(png|jpeg|jpg|webp);base64,(.+)$", image_data, re.I | re.S)
+                if not m_img:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "仅支持 PNG、JPG、WebP 格式图片"})
+                    return True
+                fmt = m_img.group(1).lower()
+                ext = "png" if fmt == "png" else ("webp" if fmt == "webp" else "jpg")
+                try:
+                    raw_img = base64.b64decode(m_img.group(2), validate=True)
+                except Exception:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "图片编码格式不正确"})
+                    return True
+                if len(raw_img) > 5 * 1024 * 1024:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "图片大小不能超过 5MB"})
+                    return True
+            author_name = user.get("display_name") or user.get("username") or "团队成员"
+            cur = conn.execute(
+                """INSERT INTO annotation_replies (annotation_id, project_id, user_id, author_name, content, image_path, created_at)
+                   VALUES (?, ?, ?, ?, ?, '', ?)""",
+                (aid, anno["project_id"], user["id"], author_name, "", now_str()),
+            )
+            rid = cur.lastrowid
+            final_content = content_tpl
+            if inline_imgs:
+                cfg.SNAPSHOTS_DIR.mkdir(parents=True, exist_ok=True)
+                for idx, ext_i, raw_b in inline_imgs:
+                    (cfg.SNAPSHOTS_DIR / f"reply_{rid}_{idx}.{ext_i}").write_bytes(raw_b)
+                    final_content = final_content.replace(f"__REPLY_IMG_{idx}__", f"/api/annotation-replies/{rid}/image/{idx}")
+            rel_img = ""
+            if raw_img is not None:
+                cfg.SNAPSHOTS_DIR.mkdir(parents=True, exist_ok=True)
+                rel_img = f"snapshots/reply_{rid}.{ext}"
+                (cfg.DATA_DIR / rel_img).write_bytes(raw_img)
+            conn.execute("UPDATE annotation_replies SET content=?, image_path=? WHERE id=?", (final_content, rel_img, rid))
+            log_summary = plain_check[:50] if plain_check else "[图文协同]"
+            record_system_log(conn, user, "ANNO_REPLY", anno["project_id"], proj["name"], f"#{aid}", f"添加内部协同备注：{log_summary}", self._client_ip())
+            conn.commit()
+            d = dict(conn.execute("SELECT * FROM annotation_replies WHERE id=?", (rid,)).fetchone())
+            d["has_image"] = bool(rel_img)
+            d["image_url"] = f"/api/annotation-replies/{rid}/image" if rel_img else ""
+            d["can_delete"] = True
+            self._send_json(HTTPStatus.OK, {"ok": True, "item": d})
+            return True
+
         if path == "/api/tokens":
             user = self._require_user(conn)
             if not user:
@@ -1147,6 +1343,36 @@ class AdminRoutesMixin:
             conn.execute("DELETE FROM project_members WHERE user_id=?", (uid,))
             conn.execute("DELETE FROM users WHERE id=?", (uid,))
             record_system_log(conn, user, "USER_DELETE", None, "", target["username"], f"删除账号 {target['display_name']} ({target['username']})", self._client_ip())
+            conn.commit()
+            self._send_json(HTTPStatus.OK, {"ok": True})
+            return True
+        m_rep_del = re.fullmatch(r"/api/annotation-replies/(\d+)", path)
+        if m_rep_del:
+            user = self._require_user(conn)
+            if not user:
+                return True
+            rid = int(m_rep_del.group(1))
+            rep = conn.execute("SELECT * FROM annotation_replies WHERE id=?", (rid,)).fetchone()
+            if not rep:
+                self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "message": "协同备注不存在"})
+                return True
+            proj, _ = self._require_project_access(conn, user, rep["project_id"])
+            if not proj:
+                return True
+            if user["role"] != "admin" and rep["user_id"] != user["id"] and proj["owner_id"] != user["id"]:
+                self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "message": "无权删除他人协同备注"})
+                return True
+            if rep["image_path"]:
+                try:
+                    (cfg.DATA_DIR / rep["image_path"]).unlink(missing_ok=True)
+                except Exception:
+                    pass
+            try:
+                for extra_img in cfg.SNAPSHOTS_DIR.glob(f"reply_{rid}_*"):
+                    extra_img.unlink(missing_ok=True)
+            except Exception:
+                pass
+            conn.execute("DELETE FROM annotation_replies WHERE id=?", (rid,))
             conn.commit()
             self._send_json(HTTPStatus.OK, {"ok": True})
             return True
@@ -1618,6 +1844,64 @@ class AdminRoutesMixin:
             self._send_json(HTTPStatus.OK, {"ok": True})
             return True
 
+        m_rep_list = re.fullmatch(r"/api/annotations/(\d+)/replies", path)
+        if m_rep_list:
+            user = self._require_user(conn)
+            if not user:
+                return True
+            aid = int(m_rep_list.group(1))
+            anno = conn.execute("SELECT id, project_id FROM share_annotations WHERE id=?", (aid,)).fetchone()
+            if not anno:
+                self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "message": "标注不存在"})
+                return True
+            proj, _ = self._require_project_access(conn, user, anno["project_id"])
+            if not proj:
+                return True
+            rows = conn.execute(
+                "SELECT id, annotation_id, project_id, user_id, author_name, content, image_path, created_at FROM annotation_replies WHERE annotation_id=? ORDER BY id ASC",
+                (aid,),
+            ).fetchall()
+            items = []
+            for r in rows:
+                d = dict(r)
+                d["has_image"] = bool(d.get("image_path"))
+                d["image_url"] = f"/api/annotation-replies/{d['id']}/image" if d["has_image"] else ""
+                d["can_delete"] = (user["role"] == "admin" or d["user_id"] == user["id"] or proj["owner_id"] == user["id"])
+                items.append(d)
+            self._send_json(HTTPStatus.OK, {"ok": True, "items": items})
+            return True
+
+        m_rep_img = re.fullmatch(r"/api/annotation-replies/(\d+)/image(?:/(\d+))?", path)
+        if m_rep_img:
+            user = self._require_user(conn)
+            if not user:
+                return True
+            rid = int(m_rep_img.group(1))
+            idx_str = m_rep_img.group(2)
+            rep = conn.execute("SELECT id, project_id, image_path FROM annotation_replies WHERE id=?", (rid,)).fetchone()
+            if not rep:
+                self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "message": "图片不存在"})
+                return True
+            proj, _ = self._require_project_access(conn, user, rep["project_id"])
+            if not proj:
+                return True
+            fpath = None
+            if idx_str is not None:
+                for ext_cand in ("png", "jpg", "webp"):
+                    cand = cfg.SNAPSHOTS_DIR / f"reply_{rid}_{int(idx_str)}.{ext_cand}"
+                    if cand.is_file():
+                        fpath = cand
+                        break
+            elif rep["image_path"]:
+                fpath = cfg.DATA_DIR / rep["image_path"]
+            if not fpath or not fpath.is_file():
+                self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "message": "图片文件不存在"})
+                return True
+            ext = fpath.suffix.lower()
+            ctype = "image/png" if ext == ".png" else ("image/webp" if ext == ".webp" else "image/jpeg")
+            self._send_bytes(HTTPStatus.OK, fpath.read_bytes(), ctype)
+            return True
+
         if path == "/api/tokens":
             user = self._require_user(conn)
             if not user:
@@ -1694,6 +1978,36 @@ class AdminRoutesMixin:
             conn.execute("DELETE FROM project_members WHERE user_id=?", (uid,))
             conn.execute("DELETE FROM users WHERE id=?", (uid,))
             record_system_log(conn, user, "USER_DELETE", None, "", target["username"], f"删除账号 {target['display_name']} ({target['username']})", self._client_ip())
+            conn.commit()
+            self._send_json(HTTPStatus.OK, {"ok": True})
+            return True
+        m_rep_del = re.fullmatch(r"/api/annotation-replies/(\d+)", path)
+        if m_rep_del:
+            user = self._require_user(conn)
+            if not user:
+                return True
+            rid = int(m_rep_del.group(1))
+            rep = conn.execute("SELECT * FROM annotation_replies WHERE id=?", (rid,)).fetchone()
+            if not rep:
+                self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "message": "协同备注不存在"})
+                return True
+            proj, _ = self._require_project_access(conn, user, rep["project_id"])
+            if not proj:
+                return True
+            if user["role"] != "admin" and rep["user_id"] != user["id"] and proj["owner_id"] != user["id"]:
+                self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "message": "无权删除他人协同备注"})
+                return True
+            if rep["image_path"]:
+                try:
+                    (cfg.DATA_DIR / rep["image_path"]).unlink(missing_ok=True)
+                except Exception:
+                    pass
+            try:
+                for extra_img in cfg.SNAPSHOTS_DIR.glob(f"reply_{rid}_*"):
+                    extra_img.unlink(missing_ok=True)
+            except Exception:
+                pass
+            conn.execute("DELETE FROM annotation_replies WHERE id=?", (rid,))
             conn.commit()
             self._send_json(HTTPStatus.OK, {"ok": True})
             return True
@@ -1876,6 +2190,36 @@ class AdminRoutesMixin:
             conn.execute("DELETE FROM project_members WHERE user_id=?", (uid,))
             conn.execute("DELETE FROM users WHERE id=?", (uid,))
             record_system_log(conn, user, "USER_DELETE", None, "", target["username"], f"删除账号 {target['display_name']} ({target['username']})", self._client_ip())
+            conn.commit()
+            self._send_json(HTTPStatus.OK, {"ok": True})
+            return True
+        m_rep_del = re.fullmatch(r"/api/annotation-replies/(\d+)", path)
+        if m_rep_del:
+            user = self._require_user(conn)
+            if not user:
+                return True
+            rid = int(m_rep_del.group(1))
+            rep = conn.execute("SELECT * FROM annotation_replies WHERE id=?", (rid,)).fetchone()
+            if not rep:
+                self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "message": "协同备注不存在"})
+                return True
+            proj, _ = self._require_project_access(conn, user, rep["project_id"])
+            if not proj:
+                return True
+            if user["role"] != "admin" and rep["user_id"] != user["id"] and proj["owner_id"] != user["id"]:
+                self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "message": "无权删除他人协同备注"})
+                return True
+            if rep["image_path"]:
+                try:
+                    (cfg.DATA_DIR / rep["image_path"]).unlink(missing_ok=True)
+                except Exception:
+                    pass
+            try:
+                for extra_img in cfg.SNAPSHOTS_DIR.glob(f"reply_{rid}_*"):
+                    extra_img.unlink(missing_ok=True)
+            except Exception:
+                pass
+            conn.execute("DELETE FROM annotation_replies WHERE id=?", (rid,))
             conn.commit()
             self._send_json(HTTPStatus.OK, {"ok": True})
             return True

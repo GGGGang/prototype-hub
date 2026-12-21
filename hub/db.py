@@ -177,6 +177,19 @@ def init_db() -> None:
                 updated_at TEXT NOT NULL,
                 FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE
             );
+
+            CREATE TABLE IF NOT EXISTS annotation_replies (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                annotation_id INTEGER NOT NULL,
+                project_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL,
+                author_name TEXT NOT NULL,
+                content TEXT DEFAULT '',
+                image_path TEXT DEFAULT '',
+                created_at TEXT NOT NULL,
+                FOREIGN KEY(annotation_id) REFERENCES share_annotations(id) ON DELETE CASCADE,
+                FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE
+            );
             """
         )
 

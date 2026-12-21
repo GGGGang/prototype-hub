@@ -367,6 +367,15 @@ class HubTest(unittest.TestCase):
         admin = self.client()
         self.request(admin, "/api/auth/login", "POST", {"username":"admin","password":"test-admin-password"})
         self.request(admin, "/api/settings/smtp", "PUT", {
+            "enabled":False,"host":"smtp.example.test","port":465,"use_ssl":True,
+            "username":"bot@example.test","password":"secret","from_addr":"bot@example.test","to_addrs":"",
+        })
+        self.request(admin, "/api/users", "POST", {
+            "username":"outsider-user","display_name":"外部成员","email":"outsider@example.test","password":"Password123!","role":"member","is_active":True,
+        })
+        outsider = self.client()
+        self.request(outsider, "/api/auth/login", "POST", {"username":"outsider-user","password":"Password123!"})
+        self.request(admin, "/api/settings/smtp", "PUT", {
             "enabled":True,"host":"smtp.example.test","port":465,"use_ssl":True,
             "username":"bot@example.test","password":"secret","from_addr":"bot@example.test","to_addrs":"",
         })
@@ -411,6 +420,38 @@ class HubTest(unittest.TestCase):
         self.assertNotIn("internal_note", [x for x in visitor_list if x["id"] == a1["id"]][0])
         self.request(visitor, f"/s/{s1['code']}/annotations/{a1['id']}", "DELETE", status=403)
         self.request(visitor, f"/s/{s1['code']}/annotations/{a1['id']}", "PUT", {"content":"篡改"}, status=403)
+        # 内部团队图文协同备注（仅团队成员/管理员可见，访客与外部无权限成员均不可见）
+        self.request(outsider, f"/api/annotations/{a1['id']}/replies", status=403)
+        self.request(outsider, f"/api/annotations/{a1['id']}/replies", "POST", {"content":"越权测试"}, status=403)
+
+        tiny_png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII="
+        rep_res = self.request(admin, f"/api/annotations/{a1['id']}/replies", "POST", {
+            "content":f"<b>内部评审</b>：第一张图<img src=\"{tiny_png}\"><ul><li>16px 间距</li></ul>第二张图<img src=\"{tiny_png}\"><script>alert(1)</script>",
+        })[0]["item"]
+        rid = rep_res["id"]
+        self.assertTrue(rep_res["can_delete"])
+        self.assertNotIn("<script", rep_res["content"])
+        self.assertIn("<b>内部评审</b>", rep_res["content"])
+        self.assertIn(f"/api/annotation-replies/{rid}/image/0", rep_res["content"])
+        self.assertIn(f"/api/annotation-replies/{rid}/image/1", rep_res["content"])
+
+        rep_list = self.request(admin, f"/api/annotations/{a1['id']}/replies")[0]["items"]
+        self.assertEqual(len(rep_list), 1)
+        self.assertIn("16px 间距", rep_list[0]["content"])
+
+        for idx in (0, 1):
+            with admin.open(Request(self.url + f"/api/annotation-replies/{rid}/image/{idx}"), timeout=5) as img_resp:
+                self.assertEqual(img_resp.code, 200)
+                self.assertEqual(img_resp.headers.get_content_type(), "image/png")
+                self.assertTrue(img_resp.read().startswith(b"\x89PNG"))
+            self.request(outsider, f"/api/annotation-replies/{rid}/image/{idx}", status=403)
+
+        guest_annos = self.request(visitor, f"/s/{s1['code']}/annotations")[0]["items"]
+        self.assertNotIn("内部评审", str(guest_annos))
+        self.assertTrue(all("replies" not in x for x in guest_annos))
+
+        self.request(admin, f"/api/annotation-replies/{rid}", "DELETE")
+        self.assertEqual(self.request(admin, f"/api/annotations/{a1['id']}/replies")[0]["items"], [])
         # 再新增一条 open 标注 a3 用于测试跨版本继承，同时删除 a2
         self.request(visitor, f"/s/{s1['code']}/annotations/{a2['id']}", "DELETE")
         with patch.object(server, "ANNOTATE_DIGEST_DELAY", 0.05), patch.object(server, "send_email_async"):
