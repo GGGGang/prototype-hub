@@ -35,7 +35,7 @@ class ShareRoutesMixin:
         if share["expires_at"]:
             try:
                 exp = datetime.strptime(share["expires_at"], "%Y-%m-%d %H:%M:%S")
-                if datetime.now() > exp:
+                if cfg.local_now() > exp:
                     return False, "该分享链接已超过有效期"
             except Exception:
                 pass

@@ -7,7 +7,7 @@ import sqlite3
 from datetime import datetime, timedelta
 from http import HTTPStatus
 
-from .config import UPLOADS_DIR, now_str
+from .config import UPLOADS_DIR, future_str, now_str
 
 MAX_PUBLISH_BYTES = 20 * 1024 * 1024
 from .db import record_system_log
@@ -291,7 +291,7 @@ def execute_remote_tool(handler, conn: sqlite3.Connection, user: dict, name: str
         eh = args.get("expires_hours", 168)
         expires_at = None
         if eh is not None and float(eh) > 0:
-            expires_at = (datetime.now() + timedelta(hours=float(eh))).strftime("%Y-%m-%d %H:%M:%S")
+            expires_at = future_str(float(eh))
         inject_wm = 1 if args.get("inject_watermark", True) else 0
         wm_text = (args.get("watermark_text") or "").strip()[:100]
         notify_email = 1 if args.get("notify_email", False) else 0

@@ -6,7 +6,7 @@ import os
 import re
 import secrets
 import threading
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -29,12 +29,19 @@ BRUTE_FORCE_LOCK = threading.Lock()
 BRUTE_FORCE_STATE = {}  # (ip, code) -> {"fails": int, "locked_until": float}
 
 
+CN_TZ = timezone(timedelta(hours=8))
+
+
+def local_now() -> datetime:
+    return datetime.now(CN_TZ).replace(tzinfo=None)
+
+
 def now_str() -> str:
-    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    return local_now().strftime("%Y-%m-%d %H:%M:%S")
 
 
-def future_str(hours: int) -> str:
-    return (datetime.now() + timedelta(hours=hours)).strftime("%Y-%m-%d %H:%M:%S")
+def future_str(hours: float) -> str:
+    return (local_now() + timedelta(hours=float(hours))).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def gen_passcode() -> str:

@@ -10,7 +10,7 @@ from . import config as cfg
 
 
 def inject_recipient_watermark(html_text: str, recipient: str, ver_label: str) -> str:
-    caption = f"{recipient} · {datetime.now().strftime('%Y-%m-%d')} · {ver_label}"
+    caption = f"{recipient} · {cfg.local_now().strftime('%Y-%m-%d')} · {ver_label}"
     width = max(290, len(caption) * 13 + 40)
     height = max(160, width // 2)
     x, y = width // 2, height // 2

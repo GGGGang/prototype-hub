@@ -1027,7 +1027,7 @@ class AdminRoutesMixin:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "有效期不能为负数"})
                     return True
                 if eh > 0:
-                    expires_at = (datetime.now() + timedelta(hours=eh)).strftime("%Y-%m-%d %H:%M:%S")
+                    expires_at = future_str(eh)
             elif body.get("expires_at"):
                 expires_at = str(body["expires_at"]).strip()
 
