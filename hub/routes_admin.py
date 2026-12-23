@@ -405,18 +405,20 @@ class AdminRoutesMixin:
             if not user:
                 return True
             aid = int(m_anno_snap.group(1))
-            row = conn.execute("SELECT project_id, snapshot_path FROM share_annotations WHERE id=?", (aid,)).fetchone()
-            if not row or not row["snapshot_path"]:
+            idx_raw = qs.get("idx", ["0"])[0].strip()
+            idx_i = int(idx_raw) if idx_raw.isdigit() else 0
+            row = conn.execute("SELECT id, project_id, snapshot_path, extra_snapshots_json FROM share_annotations WHERE id=?", (aid,)).fetchone()
+            if not row:
                 self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "message": "快照不存在"})
                 return True
             proj, _ = self._require_project_access(conn, user, row["project_id"], manage=False)
             if not proj:
                 return True
-            sp = cfg.DATA_DIR / row["snapshot_path"]
-            if not sp.exists():
+            sp, ctype = self._resolve_snapshot_file(dict(row), idx=idx_i, is_bg=False)
+            if not sp:
                 self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "message": "快照文件不存在"})
                 return True
-            self._send_bytes(HTTPStatus.OK, sp.read_bytes(), "image/jpeg")
+            self._send_bytes(HTTPStatus.OK, sp.read_bytes(), ctype)
             return True
 
         if path == "/api/auth/me":
@@ -1212,6 +1214,127 @@ class AdminRoutesMixin:
                 self._send_json(HTTPStatus.OK, {"ok": True, "id": cur.lastrowid})
             except sqlite3.IntegrityError:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": f"用户名 {username} 已存在"})
+            return True
+
+        if path == "/api/annotations":
+            user = self._require_user(conn)
+            if not user:
+                return True
+            body = self._read_json()
+            try:
+                project_id = int(body.get("project_id") or 0)
+            except (TypeError, ValueError):
+                project_id = 0
+            if not project_id:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "请选择所属项目"})
+                return True
+            proj, _ = self._require_project_access(conn, user, project_id, manage=True)
+            if not proj:
+                return True
+            if proj["is_archived"]:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "该项目已归档，无法新建反馈"})
+                return True
+            share_id = body.get("share_id")
+            ver_id = proj["live_version_id"]
+            if share_id not in (None, "", 0, "0"):
+                try:
+                    share_id = int(share_id)
+                except (TypeError, ValueError):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "分享链接参数不正确"})
+                    return True
+                srow = conn.execute("SELECT id, project_id, version_id FROM share_links WHERE id=?", (share_id,)).fetchone()
+                if not srow or srow["project_id"] != project_id:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "分享链接不属于当前项目"})
+                    return True
+                if srow["version_id"]:
+                    ver_id = srow["version_id"]
+            else:
+                share_id = None
+            if not ver_id:
+                vrow = conn.execute("SELECT id FROM versions WHERE project_id=? ORDER BY id DESC LIMIT 1", (project_id,)).fetchone()
+                ver_id = vrow["id"] if vrow else None
+            author_name = (body.get("author_name") or "").strip()[:40]
+            if not author_name:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "请填写提出客户姓名"})
+                return True
+            content = (body.get("content") or "").strip()
+            raw_html = (body.get("content_html") or "").strip()
+            attachments = body.get("attachments") if isinstance(body.get("attachments"), list) else []
+            snapshots = body.get("snapshots") if isinstance(body.get("snapshots"), list) else []
+            if len(snapshots) > 10:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "最多上传 10 张聊天截图"})
+                return True
+            if not content and not raw_html and not attachments and not snapshots:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "请至少填写反馈内容、上传截图或附件"})
+                return True
+            assignee_raw = body.get("assignee_id") or user["id"]
+            try:
+                assignee_id = int(assignee_raw)
+            except (TypeError, ValueError):
+                assignee_id = user["id"]
+            arow = conn.execute("SELECT id, display_name, username FROM users WHERE id=? AND is_active=1", (assignee_id,)).fetchone()
+            if not arow:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "所选处理人不存在或已禁用"})
+                return True
+            assignee_name = arow["display_name"] or arow["username"]
+            status_val = body.get("status") if body.get("status") in ("open", "deferred", "resolved") else "open"
+            reply_note = (body.get("reply_note") or "").strip()[:1000]
+            ts = now_str()
+            handled_by = assignee_name if status_val in ("deferred", "resolved") or reply_note else ""
+            handled_at = ts if handled_by else None
+            cur = conn.execute(
+                """INSERT INTO share_annotations
+                   (project_id, origin_version_id, target_version_id, share_id, author_name, tool_type, color, shape_json, content, content_html, page_label, route_hash, viewport_w, viewport_h, status, reply_note, handled_by, handled_at, assignee_id, assignee_name, extra_snapshots_json, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, 'pin', '#165DFF', '{}', ?, '', '微信/IM同步', '', 0, 0, ?, ?, ?, ?, ?, ?, '[]', ?, ?)""",
+                (project_id, ver_id, ver_id, share_id, author_name, content, status_val, reply_note, handled_by, handled_at, assignee_id, assignee_name, ts, ts),
+            )
+            aid = cur.lastrowid
+            try:
+                content, content_html = self._save_anno_rich_and_attachments(conn, aid, project_id, raw_html, content, attachments, keep_attachment_ids=None)
+                saved_snaps = []
+                cfg.SNAPSHOTS_DIR.mkdir(parents=True, exist_ok=True)
+                for idx_s, data_url in enumerate(snapshots):
+                    if not isinstance(data_url, str) or ";base64," not in data_url:
+                        continue
+                    header, b64 = data_url.split(";base64,", 1)
+                    m_fmt = re.match(r"^data:image/(png|jpeg|jpg|webp)$", header.strip(), re.I)
+                    if not m_fmt:
+                        raise ValueError("截图仅支持 PNG、JPG、WebP 格式")
+                    raw_b = base64.b64decode(b64, validate=True)
+                    if len(raw_b) > 5 * 1024 * 1024:
+                        raise ValueError("单张截图大小不能超过 5MB")
+                    fmt = m_fmt.group(1).lower()
+                    ext_s = "png" if fmt == "png" else ("webp" if fmt == "webp" else "jpg")
+                    fname = f"{aid}.{ext_s}" if idx_s == 0 else f"{aid}_{idx_s}.{ext_s}"
+                    (cfg.SNAPSHOTS_DIR / fname).write_bytes(raw_b)
+                    saved_snaps.append(f"snapshots/{fname}")
+            except ValueError as exc:
+                conn.rollback()
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": str(exc)})
+                return True
+            first_snap = saved_snaps[0] if saved_snaps else ""
+            extra_json = json.dumps(saved_snaps[1:], ensure_ascii=False)
+            conn.execute(
+                "UPDATE share_annotations SET content=?, content_html=?, snapshot_path=?, extra_snapshots_json=? WHERE id=?",
+                (content, content_html, first_snap, extra_json, aid),
+            )
+            record_system_log(conn, user, "ANNOTATE_UPDATE", project_id, proj["name"], author_name, f"代用户录入反馈 #{aid}（{author_name}）", self._client_ip())
+            conn.commit()
+            row = conn.execute(
+                """SELECT a.*, p.name AS project_name, COALESCE(p.is_archived,0) AS project_archived,
+                          ov.label AS origin_version_label, ov.rev_num AS origin_rev_num,
+                          tv.label AS target_version_label, tv.rev_num AS target_rev_num,
+                          s.code AS share_code, s.recipient AS share_recipient
+                   FROM share_annotations a
+                   JOIN projects p ON a.project_id=p.id
+                   LEFT JOIN versions ov ON a.origin_version_id=ov.id
+                   LEFT JOIN versions tv ON a.target_version_id=tv.id
+                   LEFT JOIN share_links s ON a.share_id=s.id
+                   WHERE a.id=?""",
+                (aid,),
+            ).fetchone()
+            att_map = self._load_annotation_attachments_map(conn, [aid])
+            self._send_json(HTTPStatus.OK, {"ok": True, "item": self._format_annotation_row(dict(row), attachments=att_map.get(aid, []))})
             return True
 
         m_rep_post = re.fullmatch(r"/api/annotations/(\d+)/replies", path)
@@ -2162,7 +2285,7 @@ class AdminRoutesMixin:
             if proj["is_archived"]:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "该项目已归档，仅支持查看与下载"})
                 return True
-            self._cleanup_annotation_files(conn, aid, row["snapshot_path"])
+            self._cleanup_annotation_files(conn, aid, row["snapshot_path"], row["extra_snapshots_json"] if "extra_snapshots_json" in row.keys() else "[]")
             conn.execute("DELETE FROM share_annotations WHERE id=?", (aid,))
             record_system_log(conn, user, "ANNOTATE_DELETE", row["project_id"], proj["name"], row["author_name"], f"删除标注 #{aid}", self._client_ip())
             conn.commit()

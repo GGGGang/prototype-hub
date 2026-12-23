@@ -177,6 +177,7 @@ def init_db() -> None:
                 handled_at TEXT DEFAULT NULL,
                 assignee_id INTEGER DEFAULT NULL,
                 assignee_name TEXT DEFAULT '',
+                extra_snapshots_json TEXT NOT NULL DEFAULT '[]',
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL,
                 FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE
@@ -233,6 +234,8 @@ def init_db() -> None:
             conn.execute("ALTER TABLE share_annotations ADD COLUMN assignee_name TEXT DEFAULT ''")
         if "content_html" not in anno_cols:
             conn.execute("ALTER TABLE share_annotations ADD COLUMN content_html TEXT NOT NULL DEFAULT ''")
+        if "extra_snapshots_json" not in anno_cols:
+            conn.execute("ALTER TABLE share_annotations ADD COLUMN extra_snapshots_json TEXT NOT NULL DEFAULT '[]'")
 
         user_cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
         if "must_change_password" not in user_cols:

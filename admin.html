@@ -634,7 +634,10 @@ input[type=checkbox]{accent-color:var(--color-primary)}
                 </el-select>
                 <input v-model.trim="annoKeyword" placeholder="搜索描述 / 回复 / 备注人" class="filter-ctrl" @input="annoPage=1">
               </div>
-              <button class="primary" @click="refresh">刷新</button>
+              <div style="display:flex;gap:8px;align-items:center">
+                <button type="button" class="primary" @click="openAnnoCreate">+ 代用户录入</button>
+                <button type="button" @click="refresh">刷新</button>
+              </div>
             </div>
             <div class="table-wrap" style="flex:1">
               <table>
@@ -976,8 +979,18 @@ input[type=checkbox]{accent-color:var(--color-primary)}
            :style="{cursor:annoInspect.has_snapshot?(annoPanning?'grabbing':'grab'):'default'}">
         <template v-if="annoInspect.has_snapshot">
           <div :style="{transform:`translate(${annoPanX}px,${annoPanY}px) scale(${annoZoom})`,transformOrigin:'center center',transition:annoPanning?'none':'transform 0.08s ease-out',position:'relative',display:'inline-flex',alignItems:'center',justifyContent:'center'}">
-            <img draggable="false" :src="'/api/annotations/'+annoInspect.id+'/snapshot?v='+encodeURIComponent(annoInspect.updated_at||'')" style="max-width:100%;max-height:82vh;object-fit:contain;display:block">
-            <svg viewBox="0 0 100 100" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none" v-html="renderAnnoSvgMarkup(annoInspect)"></svg>
+            <img draggable="false" :src="'/api/annotations/'+annoInspect.id+'/snapshot?idx='+annoSnapIndex+'&v='+encodeURIComponent(annoInspect.updated_at||'')" style="max-width:100%;max-height:82vh;object-fit:contain;display:block">
+            <svg v-if="annoSnapIndex===0" viewBox="0 0 100 100" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none" v-html="renderAnnoSvgMarkup(annoInspect)"></svg>
+          </div>
+          <div v-if="(annoInspect.snapshot_count||1)>1" @mousedown.stop @dblclick.stop style="position:absolute;left:12px;bottom:12px;display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.94);backdrop-filter:blur(6px);border:1px solid var(--color-border);border-radius:6px;padding:4px 8px;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.08)">
+            <button type="button" style="padding:2px 7px" :disabled="annoSnapIndex<=0" @click="annoSnapIndex=Math.max(0,annoSnapIndex-1);resetAnnoView()">‹</button>
+            <button type="button" v-for="n in (annoInspect.snapshot_count||1)" :key="n"
+                    @click="annoSnapIndex=n-1;resetAnnoView()"
+                    :style="{padding:'2px 8px',border:'1px solid '+(annoSnapIndex===n-1?'var(--color-primary)':'var(--color-border)'),background:annoSnapIndex===n-1?'var(--color-primary)':'#fff',color:annoSnapIndex===n-1?'#fff':'var(--color-text-2)',borderRadius:'4px'}">
+              {{ n }}
+            </button>
+            <button type="button" style="padding:2px 7px" :disabled="annoSnapIndex>=(annoInspect.snapshot_count||1)-1" @click="annoSnapIndex=Math.min((annoInspect.snapshot_count||1)-1,annoSnapIndex+1);resetAnnoView()">›</button>
+            <span class="muted">共 {{ annoInspect.snapshot_count }} 张</span>
           </div>
           <div @mousedown.stop @dblclick.stop style="position:absolute;right:12px;bottom:12px;display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.92);backdrop-filter:blur(6px);border:1px solid var(--color-border);border-radius:6px;padding:4px 8px;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.08)">
             <span class="muted">⌘+滚轮缩放 · 左键拖动 · 双击全屏</span>
@@ -1081,10 +1094,102 @@ input[type=checkbox]{accent-color:var(--color-primary)}
       </div>
     </div>
   </el-dialog>
+  <el-dialog v-if="user" :visible.sync="annoCreateDialog" title="代用户录入反馈（微信 / IM 同步）" width="760px" :close-on-click-modal="false">
+    <div style="display:flex;flex-direction:column;gap:12px" @paste="onAnnoCreatePaste">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div class="field" style="margin:0">
+          <label>所属项目 <span style="color:#F53F3F">*</span></label>
+          <el-select v-model="annoCreateForm.project_id" size="small" placeholder="请选择项目" @change="onAnnoCreateProjectChange" style="width:100%">
+            <el-option v-for="p in activeProjects" :key="p.id" :label="p.name" :value="p.id"></el-option>
+          </el-select>
+        </div>
+        <div class="field" style="margin:0">
+          <label>关联分享链接（选填，关联后客户页可见）</label>
+          <el-select v-model="annoCreateForm.share_id" clearable size="small" placeholder="不关联（仅后台留档）" @change="onAnnoCreateShareChange" style="width:100%">
+            <el-option v-for="s in annoCreateShares" :key="s.id" :label="s.recipient + ' (' + s.code + ')'" :value="s.id"></el-option>
+          </el-select>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div class="field" style="margin:0">
+          <label>提出客户 <span style="color:#F53F3F">*</span></label>
+          <input v-model.trim="annoCreateForm.author_name" maxlength="40" placeholder="例如：张三（微信）">
+        </div>
+        <div class="field" style="margin:0">
+          <label>处理人 <span style="color:#F53F3F">*</span></label>
+          <el-select v-model="annoCreateForm.assignee_id" filterable size="small" placeholder="请选择处理人" style="width:100%">
+            <el-option v-for="u in userOptions" :key="u.id" :label="u.display_name || u.username" :value="u.id"></el-option>
+          </el-select>
+        </div>
+      </div>
+      <div class="field" style="margin:0">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+          <label style="margin:0">聊天截图 / 反馈截图（最多 10 张，支持直接 Ctrl/Cmd+V 粘贴微信长截图）</label>
+          <label style="display:inline-flex;align-items:center;padding:3px 10px;border:1px solid #94BFFF;border-radius:4px;background:#EEF4FF;color:var(--color-primary);font-size:12px;cursor:pointer">
+            <input type="file" accept="image/png,image/jpeg,image/webp" multiple style="display:none" @change="onAnnoCreateSnapFiles">
+            <span>+ 添加截图</span>
+          </label>
+        </div>
+        <div v-if="annoCreateForm.snapshots.length" style="display:flex;flex-wrap:wrap;gap:8px;padding:8px;background:var(--color-bg-2);border:1px solid var(--color-border);border-radius:6px">
+          <div v-for="(src, idx) in annoCreateForm.snapshots" :key="idx" style="position:relative;width:110px;height:84px;border-radius:6px;overflow:hidden;border:1px solid var(--color-border);background:#fff">
+            <img :src="src" @click="annoLightboxIsSnapshot=false;annoLightboxSrc=src" style="width:100%;height:100%;object-fit:cover;cursor:zoom-in;display:block">
+            <span style="position:absolute;left:4px;top:4px;background:rgba(0,0,0,.6);color:#fff;font-size:10px;padding:1px 5px;border-radius:3px">#{{ idx+1 }}</span>
+            <button type="button" @click="annoCreateForm.snapshots.splice(idx,1)" style="position:absolute;right:4px;top:4px;width:18px;height:18px;padding:0;border:0;border-radius:50%;background:rgba(245,63,63,.9);color:#fff;font-size:12px;line-height:1;cursor:pointer">×</button>
+          </div>
+        </div>
+        <div v-else style="padding:14px;text-align:center;font-size:12px;color:var(--color-text-3);background:var(--color-bg-2);border:1px dashed var(--color-border);border-radius:6px">
+          暂无截图，可在弹窗内直接按 ⌘+V / Ctrl+V 粘贴多张微信截图，或点击右上角「+ 添加截图」
+        </div>
+      </div>
+      <div class="field" style="margin:0">
+        <label>问题描述（支持富文本与附件）</label>
+        <div class="rich-editor-box">
+          <div class="rich-toolbar" @mousedown.prevent>
+            <button type="button" title="加粗" @click="execCreateFormat('bold')"><b>B</b></button>
+            <button type="button" title="斜体" @click="execCreateFormat('italic')"><i>I</i></button>
+            <button type="button" title="下划线" @click="execCreateFormat('underline')"><u>U</u></button>
+            <button type="button" title="无序列表" @click="execCreateFormat('insertUnorderedList')">• 列表</button>
+            <button type="button" title="有序列表" @click="execCreateFormat('insertOrderedList')">1. 列表</button>
+            <button type="button" title="黄色高亮" @click="execCreateFormat('hiliteColor','#FFF3BF')">高亮</button>
+            <button type="button" title="清除格式" @click="execCreateFormat('removeFormat')">清除</button>
+            <span class="sep"></span>
+            <label style="display:inline-flex;align-items:center;padding:0 6px;height:24px;font-size:12px;color:var(--color-primary);cursor:pointer;border-radius:4px">
+              <input type="file" multiple style="display:none" @change="onAnnoCreateAttFiles">
+              <span>+ 上传附件</span>
+            </label>
+          </div>
+          <div ref="annoCreateEditor" class="rich-editor-area" contenteditable="true"
+               style="min-height:90px;max-height:180px"
+               data-placeholder="可粘贴微信聊天文字说明，或补充背景信息"></div>
+        </div>
+        <div v-if="annoCreateForm.attachments.length" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">
+          <span v-for="(att, idx) in annoCreateForm.attachments" :key="idx" style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:4px;background:var(--color-bg-2);border:1px solid var(--color-border);font-size:12px">
+            <span>📎 {{ att.filename }}</span>
+            <button type="button" @click="annoCreateForm.attachments.splice(idx,1)" style="border:0;background:transparent;padding:0 2px;cursor:pointer;color:#F53F3F">×</button>
+          </span>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center">
+        <div style="display:inline-flex;border:1px solid var(--color-border);border-radius:6px;overflow:hidden;font-size:12px">
+          <button type="button" v-for="st in [['open','待处理'],['deferred','滞后处理'],['resolved','已完成']]" :key="st[0]"
+                  @click="annoCreateForm.status=st[0]"
+                  :style="{border:0,borderRadius:0,padding:'6px 12px',background:annoCreateForm.status===st[0]?'var(--color-primary)':'var(--color-bg-1)',color:annoCreateForm.status===st[0]?'#fff':'var(--color-text-2)'}">
+            {{ st[1] }}
+          </button>
+        </div>
+        <input v-model.trim="annoCreateForm.reply_note" placeholder="初始处理说明 / 答复（选填）">
+      </div>
+    </div>
+    <div slot="footer" class="dialog-footer">
+      <button type="button" @click="annoCreateDialog=false">取消</button>
+      <button type="button" class="primary" :disabled="annoCreateSubmitting" @click="submitAnnoCreate">{{ annoCreateSubmitting ? '保存中...' : '确认录入' }}</button>
+    </div>
+  </el-dialog>
+
   <div v-if="annoLightboxSrc" class="anno-lightbox" @click="annoLightboxSrc='';annoLightboxIsSnapshot=false">
     <div v-if="annoLightboxIsSnapshot && annoInspect" style="position:relative;display:inline-flex;align-items:center;justify-content:center">
       <img :src="annoLightboxSrc">
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none" v-html="renderAnnoSvgMarkup(annoInspect)"></svg>
+      <svg v-if="annoSnapIndex===0" viewBox="0 0 100 100" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none" v-html="renderAnnoSvgMarkup(annoInspect)"></svg>
     </div>
     <img v-else :src="annoLightboxSrc">
   </div>
@@ -1138,7 +1243,8 @@ new Vue({
     projects:[],projectArchiveTab:'active',userOptions:[],projectId:null,versions:[],versionTagFilter:[],versionLabelFilter:[],versionChangelogFilter:'',presetTags:['里程碑','评审定稿','内测','客户演示'],versionPage:1,versionPageSize:10,
     shares:[],shareProjectId:null,shareRecipientFilter:'',shareVersionFilter:[],sharePage:1,sharePageSize:10,logs:[],logProjectFilter:[],logVersionFilter:[],eventFilter:[],logKeyword:'',logPage:1,logPageSize:20,eventNames:names,
     sysLogs:[],sysActionFilter:[],sysLogKeyword:'',sysLogPage:1,sysLogPageSize:20,sysActionNames:sysNames,
-    annotations:[],annoProjectId:null,annoStatusFilter:'',annoKeyword:'',annoPage:1,annoPageSize:20,annoToolNames:{pin:'打点',rect:'框选',arrow:'箭头',brush:'画笔'},annoDialog:false,annoInspect:null,annoRightTab:'reply',annoReplyDraft:'',annoStatusDraft:'open',annoAssigneeDraft:'',annoCollabMeta:'',annoReplyText:'',annoReplyHasText:false,annoReplyLoading:false,annoReplySubmitting:false,annoSelectedImg:null,annoLightboxSrc:'',annoLightboxIsSnapshot:false,annoZoom:1,annoPanX:0,annoPanY:0,annoPanning:false,annoPanStart:null,
+    annotations:[],annoProjectId:null,annoStatusFilter:'',annoKeyword:'',annoPage:1,annoPageSize:20,annoToolNames:{pin:'打点',rect:'框选',arrow:'箭头',brush:'画笔'},annoDialog:false,annoInspect:null,annoRightTab:'reply',annoSnapIndex:0,annoReplyDraft:'',annoStatusDraft:'open',annoAssigneeDraft:'',annoCollabMeta:'',annoReplyText:'',annoReplyHasText:false,annoReplyLoading:false,annoReplySubmitting:false,annoSelectedImg:null,annoLightboxSrc:'',annoLightboxIsSnapshot:false,annoZoom:1,annoPanX:0,annoPanY:0,annoPanning:false,annoPanStart:null,
+    annoCreateDialog:false,annoCreateSubmitting:false,annoCreateForm:{project_id:'',share_id:'',author_name:'',assignee_id:'',status:'open',reply_note:'',snapshots:[],attachments:[]},
     users:[],userPage:1,userPageSize:10,smtp:{},systemConfig:{default_password:'123456',public_base_url:''},forcePwdDialog:false,forcePwdError:'',forcePwdForm:{oldPassword:'',newPassword:'',confirmPassword:''},showToken:false,apiTokens:[],newTokenName:'',createdTokenPlain:'',showCommand:false,cliDialog:false,cliLabel:'',cliNote:'',dialog:false,dialogType:'',formId:0,form:{},formError:'',file:null,rowId:null,pendingLiveAfterEdit:false,shareVersions:[],
     inviteDialog:false,invite:''
   },
@@ -1148,6 +1254,10 @@ new Vue({
       return map[this.tab]||'原型分享平台';
     },
     activeProjects(){return this.projects.filter(p=>!p.is_archived);},
+    annoCreateShares(){
+      const pid=this.annoCreateForm.project_id;
+      return (this.shares||[]).filter(s=>(!pid || s.project_id===pid) && s.is_active);
+    },
     archivedProjects(){return this.projects.filter(p=>!!p.is_archived);},
     visibleProjects(){return this.projectArchiveTab==='archived'?this.archivedProjects:this.activeProjects;},
     project(){return this.projects.find(row=>row.id===this.projectId);},
@@ -1830,6 +1940,7 @@ new Vue({
     openAnnoInspect(row){
       this.annoInspect=row;
       this.annoRightTab='reply';
+      this.annoSnapIndex=0;
       this.annoReplyDraft=row.reply_note||'';
       this.annoStatusDraft=row.status||'open';
       this.annoAssigneeDraft=row.assignee_id || (this.user ? this.user.id : '');
@@ -1847,7 +1958,115 @@ new Vue({
     openAnnoSnapshotLightbox(){
       if(!this.annoInspect || !this.annoInspect.has_snapshot)return;
       this.annoLightboxIsSnapshot=true;
-      this.annoLightboxSrc='/api/annotations/'+this.annoInspect.id+'/snapshot?v='+encodeURIComponent(this.annoInspect.updated_at||'');
+      this.annoLightboxSrc='/api/annotations/'+this.annoInspect.id+'/snapshot?idx='+this.annoSnapIndex+'&v='+encodeURIComponent(this.annoInspect.updated_at||'');
+    },
+    openAnnoCreate(){
+      const pid=this.annoProjectId || (this.activeProjects[0] ? this.activeProjects[0].id : '');
+      const relShares=(this.shares||[]).filter(s=>s.project_id===pid && s.is_active);
+      const firstShare=relShares[0] || null;
+      this.annoCreateForm={
+        project_id:pid,
+        share_id:firstShare ? firstShare.id : '',
+        author_name:firstShare ? (firstShare.recipient + '（微信）') : '',
+        assignee_id:this.user ? this.user.id : '',
+        status:'open',
+        reply_note:'',
+        snapshots:[],
+        attachments:[]
+      };
+      this.annoCreateDialog=true;
+      this.$nextTick(()=>{if(this.$refs.annoCreateEditor)this.$refs.annoCreateEditor.innerHTML='';});
+    },
+    onAnnoCreateProjectChange(pid){
+      const relShares=(this.shares||[]).filter(s=>s.project_id===pid && s.is_active);
+      const firstShare=relShares[0] || null;
+      this.annoCreateForm.share_id=firstShare ? firstShare.id : '';
+      if(firstShare && !this.annoCreateForm.author_name)this.annoCreateForm.author_name=firstShare.recipient + '（微信）';
+    },
+    onAnnoCreateShareChange(sid){
+      const s=(this.shares||[]).find(x=>x.id===sid);
+      if(s && (!this.annoCreateForm.author_name || this.annoCreateForm.author_name.endsWith('（微信）'))){
+        this.annoCreateForm.author_name=s.recipient + '（微信）';
+      }
+    },
+    execCreateFormat(cmd,val){
+      const el=this.$refs.annoCreateEditor;
+      if(!el)return;
+      el.focus();
+      document.execCommand(cmd,false,val||null);
+    },
+    _addCreateSnapFile(file){
+      if(!file || !/^image\/(png|jpeg|webp)$/i.test(file.type))return this.toastError('截图仅支持 PNG、JPG、WebP 格式');
+      if(file.size > 5*1024*1024)return this.toastError('单张截图大小不能超过 5MB');
+      if(this.annoCreateForm.snapshots.length >= 10)return this.toastError('最多上传 10 张聊天截图');
+      const r=new FileReader();
+      r.onload=ev=>{
+        if(this.annoCreateForm.snapshots.length < 10)this.annoCreateForm.snapshots.push(ev.target.result);
+      };
+      r.readAsDataURL(file);
+    },
+    onAnnoCreateSnapFiles(e){
+      Array.from(e.target.files||[]).forEach(f=>this._addCreateSnapFile(f));
+      e.target.value='';
+    },
+    onAnnoCreatePaste(e){
+      const items=(e.clipboardData && e.clipboardData.items)||[];
+      let hasImg=false;
+      for(const it of items){
+        if(it.kind==='file' && /^image\//i.test(it.type)){
+          hasImg=true;
+          this._addCreateSnapFile(it.getAsFile());
+        }
+      }
+      if(hasImg)e.preventDefault();
+    },
+    onAnnoCreateAttFiles(e){
+      const files=Array.from(e.target.files||[]);
+      e.target.value='';
+      files.forEach(file=>{
+        if(this.annoCreateForm.attachments.length >= 5)return this.toastError('最多上传 5 个附件');
+        if(file.size > 10*1024*1024)return this.toastError(`附件 ${file.name} 超过 10MB 限制`);
+        if(!file.size)return this.toastError(`附件 ${file.name} 内容为空`);
+        const r=new FileReader();
+        r.onload=ev=>{
+          this.annoCreateForm.attachments.push({filename:file.name,mime_type:file.type||'application/octet-stream',size_bytes:file.size,data_url:ev.target.result});
+        };
+        r.readAsDataURL(file);
+      });
+    },
+    async submitAnnoCreate(){
+      const f=this.annoCreateForm;
+      if(!f.project_id)return this.toastError('请选择所属项目');
+      if(!f.author_name)return this.toastError('请填写提出客户');
+      if(!f.assignee_id)return this.toastError('请选择处理人');
+      const ed=this.$refs.annoCreateEditor;
+      const content=ed ? (ed.textContent||'').replace(/\u200B/g,'').trim() : '';
+      const content_html=(ed && content) ? ed.innerHTML.trim() : '';
+      if(!content && !content_html && !f.snapshots.length && !f.attachments.length){
+        return this.toastError('请至少填写问题描述、上传截图或附件');
+      }
+      this.annoCreateSubmitting=true;
+      try{
+        await this.api('/api/annotations','POST',{
+          project_id:f.project_id,
+          share_id:f.share_id||null,
+          author_name:f.author_name,
+          assignee_id:f.assignee_id,
+          status:f.status,
+          reply_note:f.reply_note,
+          content,
+          content_html,
+          snapshots:f.snapshots,
+          attachments:f.attachments
+        });
+        this.annoCreateDialog=false;
+        this.toastSuccess('已代用户录入反馈');
+        await this.refresh();
+      }catch(err){
+        this.toastError(err.message||'录入失败');
+      }finally{
+        this.annoCreateSubmitting=false;
+      }
     },
     execReplyFormat(cmd,val){
       const el=this.$refs.annoReplyEditor;

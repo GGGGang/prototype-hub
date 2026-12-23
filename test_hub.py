@@ -510,6 +510,20 @@ class HubTest(unittest.TestCase):
         self.assertIn(f"/api/annotations/{a3['id']}/inline/0", a3_admin["content_html"])
         with admin.open(Request(self.url + a3_admin["attachments"][0]["url"]), timeout=5) as att_resp2:
             self.assertEqual(att_resp2.read(), b"attachment-hello")
+        # 管理端代用户录入（微信多张聊天截图）并验证按 idx 读取与删除清理
+        a_proxy = self.request(admin, "/api/annotations", "POST", {
+            "project_id":pid,"share_id":s1["id"],"author_name":"李总（微信）",
+            "content":"微信反馈两张长截图","snapshots":[tiny_png, tiny_png],
+            "status":"deferred","reply_note":"待补充字段后处理",
+        })[0]["item"]
+        self.assertEqual(a_proxy["snapshot_count"], 2)
+        self.assertEqual(a_proxy["status"], "deferred")
+        for sidx in (0, 1):
+            with admin.open(Request(self.url + f"/api/annotations/{a_proxy['id']}/snapshot?idx={sidx}"), timeout=5) as sp_resp:
+                self.assertTrue(sp_resp.read().startswith(b"\x89PNG"))
+            with visitor.open(Request(self.url + f"/s/{s1['code']}/snapshots/{a_proxy['id']}.jpg?idx={sidx}"), timeout=5) as vsp_resp:
+                self.assertTrue(vsp_resp.read().startswith(b"\x89PNG"))
+        self.request(admin, f"/api/annotations/{a_proxy['id']}", "DELETE")
         # 失效 s1 并发布新版本 v2，新建 s2 默认沿用全部历史批注（a1、a3 均继承），切为 none 后仅看当前版本
         self.request(admin, f"/api/shares/{s1['id']}", "PUT", {"is_active":False})
         self.request(admin, f"/api/versions/{v1['id']}/set-live", "POST", {"is_live":False})

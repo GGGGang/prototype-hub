@@ -63,7 +63,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
 .anno-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;color:var(--text-3);margin-bottom:6px}
 .anno-meta-left{display:flex;align-items:center;gap:6px;min-width:0}
 .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
-.anno-thumb{margin-top:8px;border-radius:4px;overflow:hidden;border:1px solid var(--border);max-height:110px;background:var(--bg-2)}
+.anno-thumb{position:relative;margin-top:8px;border-radius:4px;overflow:hidden;border:1px solid var(--border);max-height:110px;background:var(--bg-2)}
 .anno-thumb img{width:100%;height:auto;display:block;object-fit:cover}
 .anno-content{font-size:13px;color:var(--text-1);line-height:1.5;white-space:pre-wrap;word-break:break-word}
 .rich-view{font-size:12.5px;color:var(--text-1);line-height:1.55;word-break:break-word;white-space:normal}
@@ -261,6 +261,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
           <svg id="snap-svg"></svg>
         </div>
         <span id="snap-empty" style="color:var(--text-3)">该条标注未附带截图</span>
+        <div id="snap-multi-ctrl" style="position:absolute;left:12px;bottom:12px;display:none;align-items:center;gap:6px;background:rgba(255,255,255,.94);backdrop-filter:blur(6px);border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.08)"></div>
         <div id="snap-ctrl" style="position:absolute;right:12px;bottom:12px;display:none;align-items:center;gap:6px;background:rgba(255,255,255,.92);backdrop-filter:blur(6px);border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.08)">
           <span style="color:var(--text-3)">⌘+滚轮缩放 · 左键拖动</span>
           <button type="button" class="btn" id="snap-zoom-out" style="padding:2px 7px">−</button>
@@ -1213,8 +1214,34 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
     snapSvg.innerHTML = '';
     snapView.hasImg = Boolean(item.has_snapshot);
     resetSnapView();
+    const multiCtrl = el('snap-multi-ctrl');
+    multiCtrl.addEventListener('mousedown', e => e.stopPropagation());
+    function loadSnapIdx(idx) {
+      img.src = '/s/' + encodeURIComponent(cfg.code) + '/snapshots/' + item.id + '.jpg?idx=' + idx + '&v=' + encodeURIComponent(item.updated_at || '');
+      resetSnapView();
+      const cnt = item.snapshot_count || 1;
+      if (cnt > 1) {
+        multiCtrl.innerHTML = '';
+        for (let i = 0; i < cnt; i++) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'btn';
+          b.style.cssText = i === idx ? 'padding:2px 8px;background:var(--primary);color:#fff;border-color:var(--primary)' : 'padding:2px 8px';
+          b.textContent = String(i + 1);
+          b.onclick = ev => { ev.stopPropagation(); loadSnapIdx(i); };
+          multiCtrl.appendChild(b);
+        }
+        const tip = document.createElement('span');
+        tip.style.cssText = 'color:var(--text-3);margin-left:2px';
+        tip.textContent = `共 ${cnt} 张`;
+        multiCtrl.appendChild(tip);
+        multiCtrl.style.display = 'flex';
+      } else {
+        multiCtrl.style.display = 'none';
+      }
+    }
     if (item.has_snapshot) {
-      img.src = '/s/' + encodeURIComponent(cfg.code) + '/snapshots/' + item.id + '.jpg?v=' + encodeURIComponent(item.updated_at || '');
+      loadSnapIdx(0);
       img.style.display = 'block';
       empty.style.display = 'none';
       el('snap-ctrl').style.display = 'flex';
@@ -1222,6 +1249,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
       img.style.display = 'none';
       empty.style.display = 'block';
       el('snap-ctrl').style.display = 'none';
+      multiCtrl.style.display = 'none';
     }
     el('snap-status').textContent = item.status === 'resolved' ? '已完成' : (item.status === 'deferred' ? '滞后待办' : '待处理');
     el('snap-status').className = 'tag ' + (item.status === 'resolved' ? 'green' : (item.status === 'deferred' ? 'defer' : 'warn'));
@@ -1317,7 +1345,9 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
       card.onclick = () => openSnapModal(item);
       const originTag = item.is_inherited ? `<span class="tag warn">来自 ${escapeHtml(item.origin_version_label || '上一版')}</span>` : '';
       const dotColor = item.status === 'resolved' ? '#00B42A' : (item.status === 'deferred' ? '#FF7D00' : '#F53F3F');
-      const thumbHtml = item.has_snapshot ? `<div class="anno-thumb"><img src="/s/${encodeURIComponent(cfg.code)}/snapshots/${item.id}.jpg?v=${encodeURIComponent(item.updated_at||'')}" alt="缩略图"></div>` : '';
+      const snapCnt = item.snapshot_count || (item.has_snapshot ? 1 : 0);
+      const thumbBadge = snapCnt > 1 ? `<span style="position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.62);color:#fff;font-size:11px;padding:1px 6px;border-radius:4px">共 ${snapCnt} 张</span>` : '';
+      const thumbHtml = item.has_snapshot ? `<div class="anno-thumb"><img src="/s/${encodeURIComponent(cfg.code)}/snapshots/${item.id}.jpg?v=${encodeURIComponent(item.updated_at||'')}" alt="缩略图">${thumbBadge}</div>` : '';
       const attsHtml = (item.attachments && item.attachments.length)
         ? `<div class="att-list">${item.attachments.map(a => `<a class="att-chip" href="${escapeHtml(a.url)}" target="_blank" rel="noopener"><span class="att-chip-name" title="${escapeHtml(a.filename)}">📎 ${escapeHtml(a.filename)} (${formatFileSize(a.size_bytes)})</span></a>`).join('')}</div>`
         : '';

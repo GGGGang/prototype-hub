@@ -63,6 +63,14 @@ class ShareRoutesMixin:
     def _format_annotation_row(self, row: dict, share_id: int = None, share_code: str = None, attachments: list = None) -> dict:
         aid = row.get("id")
         row["has_snapshot"] = bool(row.get("snapshot_path"))
+        extra_snaps = []
+        try:
+            raw_extra = json.loads(row.get("extra_snapshots_json") or "[]")
+            if isinstance(raw_extra, list):
+                extra_snaps = [x for x in raw_extra if isinstance(x, str) and x]
+        except Exception:
+            extra_snaps = []
+        row["snapshot_count"] = (1 + len(extra_snaps)) if row["has_snapshot"] else len(extra_snaps)
         row["origin_version_label"] = row.get("origin_version_label") or (f"#{row['origin_rev_num']}" if row.get("origin_rev_num") else "")
         row["target_version_label"] = row.get("target_version_label") or (f"#{row['target_rev_num']}" if row.get("target_rev_num") else "")
         raw_html = row.get("content_html") or ""
@@ -143,7 +151,30 @@ class ShareRoutesMixin:
             for r in raw_rows
         ]
 
-    def _cleanup_annotation_files(self, conn: sqlite3.Connection, aid: int, snapshot_path: str = "") -> None:
+    def _resolve_snapshot_file(self, row: dict, idx: int = 0, is_bg: bool = False):
+        if is_bg:
+            sp = cfg.DATA_DIR / f"snapshots/{row['id']}_bg.jpg"
+            if not sp.exists() and row.get("snapshot_path"):
+                sp = cfg.DATA_DIR / row["snapshot_path"]
+        elif idx <= 0:
+            if not row.get("snapshot_path"):
+                return None, "image/jpeg"
+            sp = cfg.DATA_DIR / row["snapshot_path"]
+        else:
+            try:
+                extras = json.loads(row.get("extra_snapshots_json") or "[]")
+            except Exception:
+                extras = []
+            if not isinstance(extras, list) or idx - 1 >= len(extras):
+                return None, "image/jpeg"
+            sp = cfg.DATA_DIR / extras[idx - 1]
+        if not sp or not sp.exists():
+            return None, "image/jpeg"
+        ext = sp.suffix.lower()
+        ctype = "image/png" if ext == ".png" else ("image/webp" if ext == ".webp" else "image/jpeg")
+        return sp, ctype
+
+    def _cleanup_annotation_files(self, conn: sqlite3.Connection, aid: int, snapshot_path: str = "", extra_snapshots_json: str = "[]") -> None:
         if snapshot_path:
             sp = cfg.DATA_DIR / snapshot_path
             if sp.exists():
@@ -151,6 +182,17 @@ class ShareRoutesMixin:
             bg = cfg.DATA_DIR / f"snapshots/{aid}_bg.jpg"
             if bg.exists():
                 bg.unlink()
+        try:
+            extras = json.loads(extra_snapshots_json or "[]")
+        except Exception:
+            extras = []
+        if isinstance(extras, list):
+            for ep in extras:
+                if isinstance(ep, str) and ep:
+                    try:
+                        (cfg.DATA_DIR / ep).unlink(missing_ok=True)
+                    except Exception:
+                        pass
         for f in cfg.SNAPSHOTS_DIR.glob(f"anno_inline_{aid}_*"):
             try:
                 f.unlink(missing_ok=True)
@@ -504,17 +546,17 @@ class ShareRoutesMixin:
                     return True
                 aid = int(m_share_snap.group(2))
                 is_bg = bool(m_share_snap.group(3))
-                row = conn.execute("SELECT project_id, snapshot_path FROM share_annotations WHERE id=?", (aid,)).fetchone()
-                if not row or row["project_id"] != share_d["project_id"] or not row["snapshot_path"]:
+                idx_raw = qs.get("idx", ["0"])[0].strip()
+                idx_i = int(idx_raw) if idx_raw.isdigit() else 0
+                row = conn.execute("SELECT id, project_id, snapshot_path, extra_snapshots_json FROM share_annotations WHERE id=?", (aid,)).fetchone()
+                if not row or row["project_id"] != share_d["project_id"]:
                     self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "message": "快照不存在"})
                     return True
-                sp = cfg.DATA_DIR / (f"snapshots/{aid}_bg.jpg" if is_bg else row["snapshot_path"])
-                if is_bg and not sp.exists():
-                    sp = cfg.DATA_DIR / row["snapshot_path"]
-                if not sp.exists():
+                sp, ctype = self._resolve_snapshot_file(dict(row), idx=idx_i, is_bg=is_bg)
+                if not sp:
                     self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "message": "快照文件不存在"})
                     return True
-                self._send_bytes(HTTPStatus.OK, sp.read_bytes(), "image/jpeg")
+                self._send_bytes(HTTPStatus.OK, sp.read_bytes(), ctype)
             finally:
                 conn.close()
             return True
@@ -755,7 +797,7 @@ class ShareRoutesMixin:
         if row["status"] != "open":
             self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "message": "内部团队已标记完成，不可删除"})
             return True
-        self._cleanup_annotation_files(conn, aid, row["snapshot_path"])
+        self._cleanup_annotation_files(conn, aid, row["snapshot_path"], row["extra_snapshots_json"] if "extra_snapshots_json" in row.keys() else "[]")
         conn.execute("DELETE FROM share_annotations WHERE id=?", (aid,))
         conn.commit()
         self._send_json(HTTPStatus.OK, {"ok": True})
