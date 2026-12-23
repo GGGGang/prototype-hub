@@ -13,6 +13,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.environ.get("HUB_DATA_DIR", BASE_DIR / "data"))
 UPLOADS_DIR = DATA_DIR / "uploads"
 SNAPSHOTS_DIR = DATA_DIR / "snapshots"
+ANNO_ATTACHMENTS_DIR = DATA_DIR / "anno_attachments"
 DB_PATH = DATA_DIR / "hub.db"
 SECRET_FILE = DATA_DIR / ".secret_key"
 REVIEW_HTML_PATH = BASE_DIR / "review.html"
@@ -164,3 +165,55 @@ def verify_signed_value(token: str, secret: bytes):
     if not hmac.compare_digest(sig, expected):
         return None
     return payload
+
+
+def sanitize_rich_html(raw: str) -> str:
+    """对富文本做基础安全清洗，剥离脚本、危险标签及事件属性。"""
+    if not raw:
+        return ""
+    cleaned = re.sub(r"<\s*(script|style|iframe|object|embed|svg|math)[^>]*>.*?<\s*/\s*\1\s*>", "", raw, flags=re.I | re.S)
+    cleaned = re.sub(r"<\s*(script|style|iframe|object|embed|svg|math)[^>]*\/?\s*>", "", cleaned, flags=re.I)
+    cleaned = re.sub(r"""\s+on[a-z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)""", "", cleaned, flags=re.I)
+    cleaned = re.sub(r"""\s+(href|src)\s*=\s*(?:"\s*javascript:[^"]*"|'\s*javascript:[^']*')""", "", cleaned, flags=re.I)
+    return cleaned.strip()
+
+
+def rich_html_to_text(raw_html: str) -> str:
+    """将富文本 HTML 转为简洁纯文本摘要，用于搜索、列表兜底与邮件通知。"""
+    if not raw_html:
+        return ""
+    import html as _html
+
+    txt = re.sub(r"<\s*(br|/p|/div|/li|/blockquote)\s*/?>", "\n", raw_html, flags=re.I)
+    txt = re.sub(r"<[^>]+>", "", txt)
+    txt = _html.unescape(txt).replace("\u200b", "")
+    lines = [ln.strip() for ln in txt.splitlines()]
+    return "\n".join(ln for ln in lines if ln).strip()
+
+
+def extract_rich_inline_images(content: str, placeholder_prefix: str = "__REPLY_IMG_", start_idx: int = 0, max_count: int = 10):
+    """提取富文本内嵌 base64 图片并校验格式与体积，返回 (模板文本, [(idx, ext, bytes), ...])。"""
+    import base64 as _b64
+
+    inline_imgs = []
+    img_pattern = re.compile(r'src\s*=\s*(["\'])data:image/(png|jpeg|jpg|webp);base64,([^"\']+)\1', re.I)
+
+    def _collect(match):
+        if len(inline_imgs) >= max_count:
+            raise ValueError(f"单条内容最多插入 {max_count} 张图片")
+        idx = start_idx + len(inline_imgs)
+        fmt = match.group(2).lower()
+        ext_i = "png" if fmt == "png" else ("webp" if fmt == "webp" else "jpg")
+        try:
+            raw_b = _b64.b64decode(match.group(3), validate=True)
+        except Exception:
+            raise ValueError("内嵌图片编码格式不正确")
+        if len(raw_b) > 5 * 1024 * 1024:
+            raise ValueError("单张图片大小不能超过 5MB")
+        inline_imgs.append((idx, ext_i, raw_b))
+        return f'src="{placeholder_prefix}{idx}__"'
+
+    tpl = img_pattern.sub(_collect, content)
+    if len(tpl) > 15000:
+        raise ValueError("富文本内容长度不能超过 15000 个字符")
+    return tpl, inline_imgs

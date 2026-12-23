@@ -16,21 +16,11 @@ from datetime import datetime
 from http import HTTPStatus
 from http.cookies import SimpleCookie
 from pathlib import Path
+from urllib.parse import quote
 
 from . import config as cfg
 from . import db as db_mod
 from . import mailer as mail_mod
-
-
-def _sanitize_rich_html(raw: str) -> str:
-    """对内部协同富文本做基础安全清洗，剥离脚本、危险标签及事件属性。"""
-    if not raw:
-        return ""
-    cleaned = re.sub(r"<\s*(script|style|iframe|object|embed|svg|math)[^>]*>.*?<\s*/\s*\1\s*>", "", raw, flags=re.I | re.S)
-    cleaned = re.sub(r"<\s*(script|style|iframe|object|embed|svg|math)[^>]*\/?\s*>", "", cleaned, flags=re.I)
-    cleaned = re.sub(r"""\s+on[a-z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)""", "", cleaned, flags=re.I)
-    cleaned = re.sub(r"""\s+(href|src)\s*=\s*(?:"\s*javascript:[^"]*"|'\s*javascript:[^']*')""", "", cleaned, flags=re.I)
-    return cleaned.strip()
 from .config import (
     LOGIN_CODE_ATTEMPTS,
     LOGIN_CODE_COOLDOWN,
@@ -357,8 +347,56 @@ class AdminRoutesMixin:
                 sql += " AND a.status=?"
                 params.append(status_f)
             sql += " ORDER BY CASE WHEN a.status='open' THEN 0 ELSE 1 END, a.id DESC LIMIT 500"
-            rows = [self._format_annotation_row(dict(r)) for r in conn.execute(sql, params).fetchall()]
+            raw_rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
+            att_map = self._load_annotation_attachments_map(conn, [r["id"] for r in raw_rows])
+            rows = [self._format_annotation_row(r, attachments=att_map.get(r["id"], [])) for r in raw_rows]
             self._send_json(HTTPStatus.OK, {"ok": True, "items": rows})
+            return True
+
+        m_anno_inline = re.fullmatch(r"/api/annotations/(\d+)/inline/(\d+)", path)
+        if m_anno_inline:
+            user = self._require_user(conn)
+            if not user:
+                return True
+            aid, idx_i = int(m_anno_inline.group(1)), int(m_anno_inline.group(2))
+            row = conn.execute("SELECT project_id FROM share_annotations WHERE id=?", (aid,)).fetchone()
+            if not row:
+                self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "message": "标注不存在"})
+                return True
+            proj, _ = self._require_project_access(conn, user, row["project_id"], manage=False)
+            if not proj:
+                return True
+            for ext_i, ctype in (("png", "image/png"), ("jpg", "image/jpeg"), ("webp", "image/webp")):
+                fp = cfg.SNAPSHOTS_DIR / f"anno_inline_{aid}_{idx_i}.{ext_i}"
+                if fp.exists():
+                    self._send_bytes(HTTPStatus.OK, fp.read_bytes(), ctype)
+                    return True
+            self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "message": "图片不存在"})
+            return True
+
+        m_anno_att = re.fullmatch(r"/api/annotation-attachments/(\d+)", path)
+        if m_anno_att:
+            user = self._require_user(conn)
+            if not user:
+                return True
+            att_id = int(m_anno_att.group(1))
+            att = conn.execute("SELECT * FROM annotation_attachments WHERE id=?", (att_id,)).fetchone()
+            if not att:
+                self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "message": "附件不存在"})
+                return True
+            proj, _ = self._require_project_access(conn, user, att["project_id"], manage=False)
+            if not proj:
+                return True
+            fp = cfg.DATA_DIR / att["stored_path"]
+            if not fp.exists():
+                self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "message": "附件文件不存在"})
+                return True
+            self._send_bytes(
+                HTTPStatus.OK,
+                fp.read_bytes(),
+                att["mime_type"] or "application/octet-stream",
+                {"Content-Disposition": f"attachment; filename*=UTF-8''{quote(att['filename'])}"},
+            )
             return True
 
         m_anno_snap = re.fullmatch(r"/api/annotations/(\d+)/snapshot", path)
@@ -658,7 +696,8 @@ class AdminRoutesMixin:
                 d["image_url"] = f"/api/annotation-replies/{d['id']}/image" if d["has_image"] else ""
                 d["can_delete"] = (user["role"] == "admin" or d["user_id"] == user["id"] or proj["owner_id"] == user["id"])
                 items.append(d)
-            self._send_json(HTTPStatus.OK, {"ok": True, "items": items})
+            collab = items[-1] if items else None
+            self._send_json(HTTPStatus.OK, {"ok": True, "items": items, "collab": collab})
             return True
 
         m_rep_img = re.fullmatch(r"/api/annotation-replies/(\d+)/image(?:/(\d+))?", path)
@@ -1189,7 +1228,7 @@ class AdminRoutesMixin:
             if not proj:
                 return True
             body = self._read_json()
-            content = _sanitize_rich_html((body.get("content") or "").strip())
+            content = cfg.sanitize_rich_html((body.get("content") or "").strip())
             image_data = (body.get("image_data") or "").strip()
             plain_check = re.sub(r"<[^>]+>", "", content).replace("&nbsp;", " ").strip()
             has_inline_img = bool(re.search(r"<img\b[^>]*>", content, re.I))
@@ -1198,32 +1237,10 @@ class AdminRoutesMixin:
                 return True
 
             # 提取富文本内嵌的多张 base64 图片，校验格式与体积后统一持久化为文件
-            inline_imgs = []
-            img_pattern = re.compile(r'src\s*=\s*(["\'])data:image/(png|jpeg|jpg|webp);base64,([^"\']+)\1', re.I)
-
-            def _collect_inline(match):
-                idx = len(inline_imgs)
-                if idx >= 10:
-                    raise ValueError("单条协同最多插入 10 张图片")
-                fmt = match.group(2).lower()
-                ext_i = "png" if fmt == "png" else ("webp" if fmt == "webp" else "jpg")
-                try:
-                    raw_b = base64.b64decode(match.group(3), validate=True)
-                except Exception:
-                    raise ValueError("内嵌图片编码格式不正确")
-                if len(raw_b) > 5 * 1024 * 1024:
-                    raise ValueError("单张图片大小不能超过 5MB")
-                inline_imgs.append((idx, ext_i, raw_b))
-                return f'src="__REPLY_IMG_{idx}__"'
-
             try:
-                content_tpl = img_pattern.sub(_collect_inline, content)
+                content_tpl, inline_imgs = cfg.extract_rich_inline_images(content, placeholder_prefix="__REPLY_IMG_", start_idx=0)
             except ValueError as err:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": str(err)})
-                return True
-
-            if len(content_tpl) > 10000:
-                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "协同备注文本长度不能超过 10000 个字符"})
                 return True
             raw_img = None
             ext = "jpg"
@@ -1393,6 +1410,86 @@ class AdminRoutesMixin:
         return False
 
     def handle_admin_put_route(self, conn: sqlite3.Connection, path: str) -> bool:
+        m_collab = re.fullmatch(r"/api/annotations/(\d+)/collab", path)
+        if m_collab:
+            user = self._require_user(conn)
+            if not user:
+                return True
+            aid = int(m_collab.group(1))
+            anno = conn.execute("SELECT id, project_id FROM share_annotations WHERE id=?", (aid,)).fetchone()
+            if not anno:
+                self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "message": "标注不存在"})
+                return True
+            proj, _ = self._require_project_access(conn, user, anno["project_id"])
+            if not proj:
+                return True
+            if proj["is_archived"]:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "该项目已归档，仅支持查看与下载"})
+                return True
+            body = self._read_json()
+            content = cfg.sanitize_rich_html((body.get("content") or "").strip())
+            plain_check = re.sub(r"<[^>]+>", "", content).replace("&nbsp;", " ").strip()
+            has_inline_img = bool(re.search(r"<img\b[^>]*>", content, re.I))
+            existing = conn.execute(
+                "SELECT * FROM annotation_replies WHERE annotation_id=? ORDER BY id DESC LIMIT 1",
+                (aid,),
+            ).fetchone()
+            if not plain_check and not has_inline_img:
+                if existing:
+                    rid = existing["id"]
+                    for old_f in cfg.SNAPSHOTS_DIR.glob(f"reply_{rid}_*"):
+                        old_f.unlink(missing_ok=True)
+                    if existing["image_path"]:
+                        (cfg.DATA_DIR / existing["image_path"]).unlink(missing_ok=True)
+                    conn.execute("DELETE FROM annotation_replies WHERE id=?", (rid,))
+                    conn.commit()
+                self._send_json(HTTPStatus.OK, {"ok": True, "collab": None})
+                return True
+            author_name = user.get("display_name") or user.get("username") or "团队成员"
+            ts = now_str()
+            if existing:
+                rid = existing["id"]
+                used_idxs = [int(x) for x in re.findall(rf"/api/annotation-replies/{rid}/image/(\d+)", content)]
+                next_idx = (max(used_idxs) + 1) if used_idxs else 0
+            else:
+                cur = conn.execute(
+                    """INSERT INTO annotation_replies (annotation_id, project_id, user_id, author_name, content, image_path, created_at)
+                       VALUES (?, ?, ?, ?, '', '', ?)""",
+                    (aid, anno["project_id"], user["id"], author_name, ts),
+                )
+                rid = cur.lastrowid
+                used_idxs = []
+                next_idx = 0
+            try:
+                content_tpl, inline_imgs = cfg.extract_rich_inline_images(content, placeholder_prefix="__REPLY_IMG_", start_idx=next_idx)
+            except ValueError as err:
+                if not existing:
+                    conn.execute("DELETE FROM annotation_replies WHERE id=?", (rid,))
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": str(err)})
+                return True
+            final_content = content_tpl
+            keep_idxs = set(used_idxs)
+            if inline_imgs:
+                cfg.SNAPSHOTS_DIR.mkdir(parents=True, exist_ok=True)
+                for idx, ext_i, raw_b in inline_imgs:
+                    (cfg.SNAPSHOTS_DIR / f"reply_{rid}_{idx}.{ext_i}").write_bytes(raw_b)
+                    final_content = final_content.replace(f"__REPLY_IMG_{idx}__", f"/api/annotation-replies/{rid}/image/{idx}")
+                    keep_idxs.add(idx)
+            for old_f in cfg.SNAPSHOTS_DIR.glob(f"reply_{rid}_*"):
+                m_idx = re.search(rf"reply_{rid}_(\d+)\.", old_f.name)
+                if m_idx and int(m_idx.group(1)) not in keep_idxs:
+                    old_f.unlink(missing_ok=True)
+            conn.execute(
+                "UPDATE annotation_replies SET user_id=?, author_name=?, content=?, created_at=? WHERE id=?",
+                (user["id"], author_name, final_content, ts, rid),
+            )
+            log_summary = plain_check[:50] if plain_check else "[图文协同]"
+            record_system_log(conn, user, "ANNO_REPLY", anno["project_id"], proj["name"], f"#{aid}", f"保存内部协同：{log_summary}", self._client_ip())
+            conn.commit()
+            d = dict(conn.execute("SELECT * FROM annotation_replies WHERE id=?", (rid,)).fetchone())
+            self._send_json(HTTPStatus.OK, {"ok": True, "collab": d})
+            return True
+
         m_anno = re.fullmatch(r"/api/annotations/(\d+)", path)
         if m_anno:
             user = self._require_user(conn)
@@ -1410,20 +1507,40 @@ class AdminRoutesMixin:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "该项目已归档，仅支持查看与下载"})
                 return True
             body = self._read_json()
-            new_status = body.get("status") if body.get("status") in ("open", "resolved") else row["status"]
+            new_status = body.get("status") if body.get("status") in ("open", "deferred", "resolved") else row["status"]
             reply_note = (body["reply_note"] if "reply_note" in body else row["reply_note"] or "").strip()
             internal_note = (body["internal_note"] if "internal_note" in body else (row["internal_note"] if "internal_note" in row.keys() else "") or "").strip()
             target_vid = body.get("target_version_id") if "target_version_id" in body else row["target_version_id"]
-            handled_by = user["display_name"] if new_status == "resolved" else ""
-            handled_at = now_str() if new_status == "resolved" else None
+            assignee_id = row["assignee_id"] if "assignee_id" in row.keys() else None
+            assignee_name = (row["assignee_name"] if "assignee_name" in row.keys() else "") or ""
+            if "assignee_id" in body:
+                raw_aid = body.get("assignee_id")
+                if raw_aid in (None, "", 0, "0"):
+                    assignee_id = None
+                    assignee_name = ""
+                else:
+                    try:
+                        uid_val = int(raw_aid)
+                    except (TypeError, ValueError):
+                        self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "任务负责人参数格式不正确"})
+                        return True
+                    u_row = conn.execute("SELECT id, username, display_name FROM users WHERE id=? AND is_active=1", (uid_val,)).fetchone()
+                    if not u_row:
+                        self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "指定的任务负责人不存在或已禁用"})
+                        return True
+                    assignee_id = u_row["id"]
+                    assignee_name = u_row["display_name"] or u_row["username"]
+            handled_by = user["display_name"] if new_status in ("resolved", "deferred") else ""
+            handled_at = now_str() if new_status in ("resolved", "deferred") else None
             conn.execute(
                 """UPDATE share_annotations
-                   SET status=?, reply_note=?, internal_note=?, target_version_id=?, handled_by=?, handled_at=?, updated_at=?
+                   SET status=?, reply_note=?, internal_note=?, target_version_id=?, assignee_id=?, assignee_name=?, handled_by=?, handled_at=?, updated_at=?
                    WHERE id=?""",
-                (new_status, reply_note, internal_note, target_vid, handled_by, handled_at, now_str(), aid),
+                (new_status, reply_note, internal_note, target_vid, assignee_id, assignee_name, handled_by, handled_at, now_str(), aid),
             )
             act = "ANNOTATE_RESOLVE" if new_status == "resolved" and row["status"] != "resolved" else "ANNOTATE_UPDATE"
-            detail = f"{'标记完成' if new_status=='resolved' else '更新'}标注 #{aid}：{(row['content'] or '')[:40]}"
+            status_word = "标记完成" if new_status == "resolved" else ("转为滞后处理" if new_status == "deferred" else "更新")
+            detail = f"{status_word}标注 #{aid}：{(row['content'] or '')[:40]}"
             record_system_log(conn, user, act, row["project_id"], proj["name"], row["author_name"], detail, self._client_ip())
             conn.commit()
             self._send_json(HTTPStatus.OK, {"ok": True})
@@ -1868,7 +1985,8 @@ class AdminRoutesMixin:
                 d["image_url"] = f"/api/annotation-replies/{d['id']}/image" if d["has_image"] else ""
                 d["can_delete"] = (user["role"] == "admin" or d["user_id"] == user["id"] or proj["owner_id"] == user["id"])
                 items.append(d)
-            self._send_json(HTTPStatus.OK, {"ok": True, "items": items})
+            collab = items[-1] if items else None
+            self._send_json(HTTPStatus.OK, {"ok": True, "items": items, "collab": collab})
             return True
 
         m_rep_img = re.fullmatch(r"/api/annotation-replies/(\d+)/image(?:/(\d+))?", path)
@@ -2044,13 +2162,7 @@ class AdminRoutesMixin:
             if proj["is_archived"]:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "该项目已归档，仅支持查看与下载"})
                 return True
-            if row["snapshot_path"]:
-                sp = cfg.DATA_DIR / row["snapshot_path"]
-                if sp.exists():
-                    sp.unlink()
-                bg = cfg.DATA_DIR / f"snapshots/{aid}_bg.jpg"
-                if bg.exists():
-                    bg.unlink()
+            self._cleanup_annotation_files(conn, aid, row["snapshot_path"])
             conn.execute("DELETE FROM share_annotations WHERE id=?", (aid,))
             record_system_log(conn, user, "ANNOTATE_DELETE", row["project_id"], proj["name"], row["author_name"], f"删除标注 #{aid}", self._client_ip())
             conn.commit()

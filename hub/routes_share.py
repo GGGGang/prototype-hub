@@ -4,10 +4,13 @@ import base64
 import hmac
 import json
 import re
+import secrets
 import sqlite3
 import time
 from datetime import datetime
 from http import HTTPStatus
+from pathlib import Path
+from urllib.parse import quote
 
 from . import config as cfg
 from . import db as db_mod
@@ -43,15 +46,49 @@ class ShareRoutesMixin:
             return False, "该分享链接已达到最大访问次数上限"
         return True, ""
 
-    def _format_annotation_row(self, row: dict, share_id: int = None) -> dict:
+    def _load_annotation_attachments_map(self, conn: sqlite3.Connection, anno_ids: list) -> dict:
+        if not anno_ids:
+            return {}
+        placeholders = ",".join("?" for _ in anno_ids)
+        rows = conn.execute(
+            f"SELECT id, annotation_id, filename, mime_type, size_bytes, created_at FROM annotation_attachments WHERE annotation_id IN ({placeholders}) ORDER BY id ASC",
+            anno_ids,
+        ).fetchall()
+        att_map = {}
+        for r in rows:
+            d = dict(r)
+            att_map.setdefault(d["annotation_id"], []).append(d)
+        return att_map
+
+    def _format_annotation_row(self, row: dict, share_id: int = None, share_code: str = None, attachments: list = None) -> dict:
+        aid = row.get("id")
         row["has_snapshot"] = bool(row.get("snapshot_path"))
         row["origin_version_label"] = row.get("origin_version_label") or (f"#{row['origin_rev_num']}" if row.get("origin_rev_num") else "")
         row["target_version_label"] = row.get("target_version_label") or (f"#{row['target_rev_num']}" if row.get("target_rev_num") else "")
+        raw_html = row.get("content_html") or ""
+        if raw_html and aid:
+            prefix = f"/s/{quote(share_code)}/inline/{aid}/" if share_code else f"/api/annotations/{aid}/inline/"
+            raw_html = re.sub(r"__ANNO_IMG_(\d+)__", lambda m: f"{prefix}{m.group(1)}", raw_html)
+        row["content_html"] = raw_html
+        formatted_atts = []
+        for a in (attachments or []):
+            url = f"/s/{quote(share_code)}/attachments/{a['id']}" if share_code else f"/api/annotation-attachments/{a['id']}"
+            formatted_atts.append({
+                "id": a["id"],
+                "filename": a["filename"],
+                "mime_type": a.get("mime_type") or "application/octet-stream",
+                "size_bytes": int(a.get("size_bytes") or 0),
+                "url": url,
+            })
+        row["attachments"] = formatted_atts
         if share_id is not None:
             is_own = row.get("share_id") == share_id
             row["is_inherited"] = not is_own
-            row["can_edit"] = bool(is_own and row.get("status") == "open")
+            row["can_edit"] = bool(is_own and row.get("status") in ("open", "deferred"))
+            row["can_delete"] = bool(is_own and row.get("status") == "open")
             row.pop("internal_note", None)
+            row.pop("assignee_id", None)
+            row.pop("assignee_name", None)
         return row
 
     def _authorize_share_visitor(self, conn: sqlite3.Connection, code: str):
@@ -99,7 +136,113 @@ class ShareRoutesMixin:
             params.append(sid)
         sql += " ORDER BY CASE WHEN a.share_id=? THEN 0 ELSE 1 END, a.id ASC"
         params.append(sid)
-        return [self._format_annotation_row(dict(r), share_id=sid) for r in conn.execute(sql, params).fetchall()]
+        raw_rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
+        att_map = self._load_annotation_attachments_map(conn, [r["id"] for r in raw_rows])
+        return [
+            self._format_annotation_row(r, share_id=sid, share_code=share_d.get("code"), attachments=att_map.get(r["id"], []))
+            for r in raw_rows
+        ]
+
+    def _cleanup_annotation_files(self, conn: sqlite3.Connection, aid: int, snapshot_path: str = "") -> None:
+        if snapshot_path:
+            sp = cfg.DATA_DIR / snapshot_path
+            if sp.exists():
+                sp.unlink()
+            bg = cfg.DATA_DIR / f"snapshots/{aid}_bg.jpg"
+            if bg.exists():
+                bg.unlink()
+        for f in cfg.SNAPSHOTS_DIR.glob(f"anno_inline_{aid}_*"):
+            try:
+                f.unlink(missing_ok=True)
+            except Exception:
+                pass
+        for ar in conn.execute("SELECT stored_path FROM annotation_attachments WHERE annotation_id=?", (aid,)).fetchall():
+            if ar["stored_path"]:
+                try:
+                    (cfg.DATA_DIR / ar["stored_path"]).unlink(missing_ok=True)
+                except Exception:
+                    pass
+
+    def _save_anno_rich_and_attachments(
+        self,
+        conn: sqlite3.Connection,
+        aid: int,
+        project_id: int,
+        raw_html: str,
+        plain_content: str,
+        new_attachments: list,
+        keep_attachment_ids=None,
+    ):
+        """清洗保存客户富文本内嵌图及附件，并保持 content 纯文本兼容。"""
+        content_html = ""
+        if raw_html:
+            cleaned = cfg.sanitize_rich_html(raw_html)
+            restored = re.sub(
+                rf'(?:https?://[^/"\']+)?(?:/s/[^/]+/inline/{aid}/|/api/annotations/{aid}/inline/)(\d+)',
+                r"__ANNO_IMG_\1__",
+                cleaned,
+            )
+            used_existing = {int(m) for m in re.findall(r"__ANNO_IMG_(\d+)__", restored)}
+            next_idx = (max(used_existing) + 1) if used_existing else 0
+            tpl, inline_imgs = cfg.extract_rich_inline_images(restored, placeholder_prefix="__ANNO_IMG_", start_idx=next_idx, max_count=10)
+            final_used = {int(m) for m in re.findall(r"__ANNO_IMG_(\d+)__", tpl)}
+            if len(final_used) > 10:
+                raise ValueError("单条标注最多插入 10 张图片")
+            for idx_i, ext_i, raw_b in inline_imgs:
+                (cfg.SNAPSHOTS_DIR / f"anno_inline_{aid}_{idx_i}.{ext_i}").write_bytes(raw_b)
+            for old_f in cfg.SNAPSHOTS_DIR.glob(f"anno_inline_{aid}_*"):
+                m_idx = re.search(rf"anno_inline_{aid}_(\d+)\.", old_f.name)
+                if m_idx and int(m_idx.group(1)) not in final_used:
+                    old_f.unlink(missing_ok=True)
+            content_html = tpl
+            if not plain_content:
+                plain_content = cfg.rich_html_to_text(content_html)
+        else:
+            for old_f in cfg.SNAPSHOTS_DIR.glob(f"anno_inline_{aid}_*"):
+                old_f.unlink(missing_ok=True)
+
+        if keep_attachment_ids is not None:
+            keep_set = {int(x) for x in keep_attachment_ids if str(x).isdigit()}
+            existing = conn.execute("SELECT id, stored_path FROM annotation_attachments WHERE annotation_id=?", (aid,)).fetchall()
+            for er in existing:
+                if er["id"] not in keep_set:
+                    if er["stored_path"]:
+                        (cfg.DATA_DIR / er["stored_path"]).unlink(missing_ok=True)
+                    conn.execute("DELETE FROM annotation_attachments WHERE id=?", (er["id"],))
+        kept_cnt = conn.execute("SELECT COUNT(*) FROM annotation_attachments WHERE annotation_id=?", (aid,)).fetchone()[0]
+        if kept_cnt + len(new_attachments) > 5:
+            raise ValueError("单条标注最多上传 5 个附件")
+
+        att_dir = cfg.DATA_DIR / "anno_attachments"
+        att_dir.mkdir(parents=True, exist_ok=True)
+        ts = cfg.now_str()
+        for item in new_attachments:
+            if not isinstance(item, dict):
+                continue
+            fname = Path((item.get("filename") or "附件").strip()).name[:120] or "附件"
+            mime = (item.get("mime_type") or "application/octet-stream").strip()[:120]
+            data_url = item.get("data_url") or ""
+            if ";base64," not in data_url:
+                raise ValueError(f"附件 {fname} 编码格式不正确")
+            _, b64 = data_url.split(";base64,", 1)
+            try:
+                raw_bytes = base64.b64decode(b64, validate=True)
+            except Exception:
+                raise ValueError(f"附件 {fname} 解析失败")
+            if not raw_bytes:
+                raise ValueError(f"附件 {fname} 内容为空")
+            if len(raw_bytes) > 10 * 1024 * 1024:
+                raise ValueError(f"附件 {fname} 超过 10MB 限制")
+            suffix = Path(fname).suffix.lower()
+            safe_suffix = suffix if re.fullmatch(r"\.[a-z0-9]{1,10}", suffix) else ""
+            disk_name = f"{aid}_{secrets.token_hex(6)}{safe_suffix}"
+            (att_dir / disk_name).write_bytes(raw_bytes)
+            conn.execute(
+                """INSERT INTO annotation_attachments (annotation_id, project_id, filename, mime_type, size_bytes, stored_path, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (aid, project_id, fname, mime, len(raw_bytes), f"anno_attachments/{disk_name}", ts),
+            )
+        return plain_content, content_html
 
     def _save_snapshot_b64(self, anno_id: int, data_url: str, suffix: str = "") -> str:
         if not data_url or not isinstance(data_url, str) or ";base64," not in data_url:
@@ -375,6 +518,52 @@ class ShareRoutesMixin:
             finally:
                 conn.close()
             return True
+        m_share_inline = re.fullmatch(r"/s/([^/]+)/inline/(\d+)/(\d+)", path)
+        if m_share_inline:
+            conn = db_mod.get_db()
+            try:
+                share_d, _ = self._authorize_share_visitor(conn, m_share_inline.group(1))
+                if not share_d:
+                    return True
+                aid, idx_i = int(m_share_inline.group(2)), int(m_share_inline.group(3))
+                row = conn.execute("SELECT project_id FROM share_annotations WHERE id=?", (aid,)).fetchone()
+                if not row or row["project_id"] != share_d["project_id"]:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "message": "图片不存在"})
+                    return True
+                for ext_i, ctype in (("png", "image/png"), ("jpg", "image/jpeg"), ("webp", "image/webp")):
+                    fp = cfg.SNAPSHOTS_DIR / f"anno_inline_{aid}_{idx_i}.{ext_i}"
+                    if fp.exists():
+                        self._send_bytes(HTTPStatus.OK, fp.read_bytes(), ctype)
+                        return True
+                self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "message": "图片文件不存在"})
+            finally:
+                conn.close()
+            return True
+        m_share_att = re.fullmatch(r"/s/([^/]+)/attachments/(\d+)", path)
+        if m_share_att:
+            conn = db_mod.get_db()
+            try:
+                share_d, _ = self._authorize_share_visitor(conn, m_share_att.group(1))
+                if not share_d:
+                    return True
+                att_id = int(m_share_att.group(2))
+                att = conn.execute("SELECT * FROM annotation_attachments WHERE id=?", (att_id,)).fetchone()
+                if not att or att["project_id"] != share_d["project_id"]:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "message": "附件不存在"})
+                    return True
+                fp = cfg.DATA_DIR / att["stored_path"]
+                if not fp.exists():
+                    self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "message": "附件文件不存在"})
+                    return True
+                self._send_bytes(
+                    HTTPStatus.OK,
+                    fp.read_bytes(),
+                    att["mime_type"] or "application/octet-stream",
+                    {"Content-Disposition": f"attachment; filename*=UTF-8''{quote(att['filename'])}"},
+                )
+            finally:
+                conn.close()
+            return True
         return False
 
     def handle_share_post_route(self, path: str) -> bool:
@@ -398,10 +587,12 @@ class ShareRoutesMixin:
                     return True
                 body = self._read_json()
                 content = (body.get("content") or "").strip()
+                raw_html = (body.get("content_html") or "").strip()
+                new_attachments = body.get("attachments") if isinstance(body.get("attachments"), list) else []
                 snap_data = body.get("snapshot_data") or ""
                 shape_obj = body.get("shape") if isinstance(body.get("shape"), dict) else {}
-                if not content and not snap_data and not shape_obj:
-                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "请添加标记或填写备注说明"})
+                if not content and not raw_html and not new_attachments and not snap_data and not shape_obj:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "请添加标记、说明或附件"})
                     return True
                 tool_type = body.get("tool_type") if body.get("tool_type") in ("pin", "rect", "arrow", "brush") else "pin"
                 color = (body.get("color") or "#165DFF").strip()[:16]
@@ -414,14 +605,22 @@ class ShareRoutesMixin:
                 ts = cfg.now_str()
                 cur = conn.execute(
                     """INSERT INTO share_annotations
-                       (project_id, origin_version_id, target_version_id, share_id, author_name, tool_type, color, shape_json, content, page_label, route_hash, viewport_w, viewport_h, status, created_at, updated_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)""",
+                       (project_id, origin_version_id, target_version_id, share_id, author_name, tool_type, color, shape_json, content, content_html, page_label, route_hash, viewport_w, viewport_h, status, created_at, updated_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, 'open', ?, ?)""",
                     (share_d["project_id"], ver_id, ver_id, share_d["id"], author_name, tool_type, color, shape_json, content, page_label, route_hash, vw, vh, ts, ts),
                 )
                 aid = cur.lastrowid
+                try:
+                    content, content_html = self._save_anno_rich_and_attachments(conn, aid, share_d["project_id"], raw_html, content, new_attachments, keep_attachment_ids=None)
+                except ValueError as exc:
+                    conn.rollback()
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": str(exc)})
+                    return True
                 snap_rel = self._save_snapshot_b64(aid, snap_data)
-                if snap_rel:
-                    conn.execute("UPDATE share_annotations SET snapshot_path=? WHERE id=?", (snap_rel, aid))
+                conn.execute(
+                    "UPDATE share_annotations SET content=?, content_html=?, snapshot_path=? WHERE id=?",
+                    (content, content_html, snap_rel, aid),
+                )
                 if body.get("raw_snapshot_data"):
                     self._save_snapshot_b64(aid, body.get("raw_snapshot_data"), "_bg")
                 if not is_platform_user:
@@ -445,7 +644,48 @@ class ShareRoutesMixin:
                        WHERE a.id=?""",
                     (aid,),
                 ).fetchone()
-                self._send_json(HTTPStatus.OK, {"ok": True, "item": self._format_annotation_row(dict(row), share_id=share_d["id"])})
+                att_map = self._load_annotation_attachments_map(conn, [aid])
+                self._send_json(HTTPStatus.OK, {"ok": True, "item": self._format_annotation_row(dict(row), share_id=share_d["id"], share_code=share_d.get("code"), attachments=att_map.get(aid, []))})
+            finally:
+                conn.close()
+            return True
+        m_reopen = re.fullmatch(r"/s/([^/]+)/annotations/(\d+)/reopen", path)
+        if m_reopen:
+            conn = db_mod.get_db()
+            try:
+                share_d, is_platform_user = self._authorize_share_visitor(conn, m_reopen.group(1))
+                if not share_d:
+                    return True
+                aid = int(m_reopen.group(2))
+                row = conn.execute("SELECT * FROM share_annotations WHERE id=?", (aid,)).fetchone()
+                if not row or row["share_id"] != share_d["id"]:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "message": "仅可操作当前分享链接下的备注"})
+                    return True
+                if row["status"] != "deferred":
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "仅滞后待办状态的标注可移交待处理"})
+                    return True
+                body = self._read_json()
+                note = (body.get("note") or "").strip()[:300]
+                ts = cfg.now_str()
+                new_content = row["content"] or ""
+                if note:
+                    new_content = (new_content + ("\n" if new_content else "") + f"[已补充说明] {note}").strip()
+                conn.execute(
+                    "UPDATE share_annotations SET status='open', content=?, handled_by='', handled_at=NULL, updated_at=? WHERE id=?",
+                    (new_content, ts, aid),
+                )
+                actor = row["author_name"] or share_d["recipient"] or "访客"
+                log_msg = f"滞后待办 #{aid} 已确认办理完成并移交待处理" + (f"（{note}）" if note else "")
+                db_mod.record_access_log(
+                    conn, share_d["id"], share_d["project_id"], row["origin_version_id"] or share_d["version_id"],
+                    share_d["recipient"], "ANNOTATE", self._client_ip(), self.headers.get("User-Agent", ""), log_msg,
+                )
+                db_mod.record_system_log(
+                    conn, {"id": None, "username": actor, "display_name": actor},
+                    "ANNOTATE_UPDATE", share_d["project_id"], share_d["project_name"], actor, log_msg, self._client_ip(),
+                )
+                conn.commit()
+                self._send_json(HTTPStatus.OK, {"ok": True})
             finally:
                 conn.close()
             return True
@@ -463,11 +703,27 @@ class ShareRoutesMixin:
         if not row or row["share_id"] != share_d["id"]:
             self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "message": "仅可编辑当前分享链接下提交的备注"})
             return True
-        if row["status"] != "open":
+        if row["status"] not in ("open", "deferred"):
             self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "message": "内部团队已标记完成，不可修改"})
             return True
         body = self._read_json()
+        author_name = (body.get("author_name") or row["author_name"] or share_d["recipient"] or "访客").strip()[:40]
         content = (body["content"] if "content" in body else row["content"] or "").strip()
+        has_html_field = "content_html" in body
+        raw_html = (body.get("content_html") or "").strip() if has_html_field else (row["content_html"] or "")
+        new_attachments = body.get("new_attachments") if isinstance(body.get("new_attachments"), list) else []
+        keep_ids = body.get("keep_attachment_ids") if isinstance(body.get("keep_attachment_ids"), list) else None
+        if has_html_field or new_attachments or keep_ids is not None:
+            try:
+                content, content_html = self._save_anno_rich_and_attachments(
+                    conn, aid, share_d["project_id"], raw_html, content, new_attachments, keep_attachment_ids=keep_ids
+                )
+            except ValueError as exc:
+                conn.rollback()
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": str(exc)})
+                return True
+        else:
+            content_html = row["content_html"] or ""
         tool_type = body.get("tool_type") if body.get("tool_type") in ("pin", "rect", "arrow", "brush") else row["tool_type"]
         color = (body.get("color") or row["color"] or "#165DFF").strip()[:16]
         shape_json = json.dumps(body["shape"], ensure_ascii=False) if isinstance(body.get("shape"), dict) else row["shape_json"]
@@ -477,8 +733,8 @@ class ShareRoutesMixin:
             if saved:
                 snap_rel = saved
         conn.execute(
-            "UPDATE share_annotations SET content=?, tool_type=?, color=?, shape_json=?, snapshot_path=?, updated_at=? WHERE id=?",
-            (content, tool_type, color, shape_json, snap_rel, cfg.now_str(), aid),
+            "UPDATE share_annotations SET author_name=?, content=?, content_html=?, tool_type=?, color=?, shape_json=?, snapshot_path=?, updated_at=? WHERE id=?",
+            (author_name, content, content_html, tool_type, color, shape_json, snap_rel, cfg.now_str(), aid),
         )
         conn.commit()
         self._send_json(HTTPStatus.OK, {"ok": True})
@@ -499,13 +755,7 @@ class ShareRoutesMixin:
         if row["status"] != "open":
             self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "message": "内部团队已标记完成，不可删除"})
             return True
-        if row["snapshot_path"]:
-            sp = cfg.DATA_DIR / row["snapshot_path"]
-            if sp.exists():
-                sp.unlink()
-            bg = cfg.DATA_DIR / f"snapshots/{aid}_bg.jpg"
-            if bg.exists():
-                bg.unlink()
+        self._cleanup_annotation_files(conn, aid, row["snapshot_path"])
         conn.execute("DELETE FROM share_annotations WHERE id=?", (aid,))
         conn.commit()
         self._send_json(HTTPStatus.OK, {"ok": True})

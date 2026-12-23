@@ -19,6 +19,7 @@ def init_db() -> None:
     cfg.DATA_DIR.mkdir(parents=True, exist_ok=True)
     cfg.UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
     cfg.SNAPSHOTS_DIR.mkdir(parents=True, exist_ok=True)
+    cfg.ANNO_ATTACHMENTS_DIR.mkdir(parents=True, exist_ok=True)
     conn = get_db()
     try:
         conn.executescript(
@@ -163,6 +164,7 @@ def init_db() -> None:
                 color TEXT NOT NULL DEFAULT '#165DFF',
                 shape_json TEXT NOT NULL DEFAULT '{}',
                 content TEXT NOT NULL,
+                content_html TEXT NOT NULL DEFAULT '',
                 snapshot_path TEXT DEFAULT '',
                 page_label TEXT DEFAULT '',
                 route_hash TEXT DEFAULT '',
@@ -173,6 +175,8 @@ def init_db() -> None:
                 internal_note TEXT DEFAULT '',
                 handled_by TEXT DEFAULT '',
                 handled_at TEXT DEFAULT NULL,
+                assignee_id INTEGER DEFAULT NULL,
+                assignee_name TEXT DEFAULT '',
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL,
                 FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE
@@ -186,6 +190,19 @@ def init_db() -> None:
                 author_name TEXT NOT NULL,
                 content TEXT DEFAULT '',
                 image_path TEXT DEFAULT '',
+                created_at TEXT NOT NULL,
+                FOREIGN KEY(annotation_id) REFERENCES share_annotations(id) ON DELETE CASCADE,
+                FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS annotation_attachments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                annotation_id INTEGER NOT NULL,
+                project_id INTEGER NOT NULL,
+                filename TEXT NOT NULL,
+                mime_type TEXT DEFAULT 'application/octet-stream',
+                size_bytes INTEGER NOT NULL DEFAULT 0,
+                stored_path TEXT NOT NULL,
                 created_at TEXT NOT NULL,
                 FOREIGN KEY(annotation_id) REFERENCES share_annotations(id) ON DELETE CASCADE,
                 FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE
@@ -210,6 +227,12 @@ def init_db() -> None:
         anno_cols = {r["name"] for r in conn.execute("PRAGMA table_info(share_annotations)").fetchall()}
         if "internal_note" not in anno_cols:
             conn.execute("ALTER TABLE share_annotations ADD COLUMN internal_note TEXT DEFAULT ''")
+        if "assignee_id" not in anno_cols:
+            conn.execute("ALTER TABLE share_annotations ADD COLUMN assignee_id INTEGER DEFAULT NULL")
+        if "assignee_name" not in anno_cols:
+            conn.execute("ALTER TABLE share_annotations ADD COLUMN assignee_name TEXT DEFAULT ''")
+        if "content_html" not in anno_cols:
+            conn.execute("ALTER TABLE share_annotations ADD COLUMN content_html TEXT NOT NULL DEFAULT ''")
 
         user_cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
         if "must_change_password" not in user_cols:

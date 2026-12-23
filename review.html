@@ -21,6 +21,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
 .tag.blue{background:var(--primary-light);color:var(--primary);font-weight:500}
 .tag.green{background:var(--success-bg);color:var(--success)}
 .tag.warn{background:#FFF7E8;color:var(--warning)}
+.tag.defer{background:#F0F5FF;color:#165DFF}
 .seg{display:inline-flex;padding:3px;background:var(--bg-2);border-radius:6px;gap:2px}
 .seg button{border:0;background:transparent;padding:5px 12px;border-radius:4px;font-size:12px;font-weight:500;color:var(--text-2);cursor:pointer;transition:all .15s}
 .seg button.active{background:var(--bg-1);color:var(--primary);box-shadow:0 1px 2px rgba(0,0,0,.06)}
@@ -39,9 +40,25 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
 .drawer{width:340px;flex:0 0 340px;background:var(--bg-1);border-left:1px solid var(--border);display:flex;flex-direction:column;height:100%;z-index:20}
 .drawer.hidden{display:none}
 .drawer-head{padding:12px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:8px}
-.drawer-filters{padding:8px 14px;border-bottom:1px solid var(--border);display:flex;gap:6px;flex-wrap:wrap}
+.drawer-filters{padding:10px 12px;border-bottom:1px solid var(--border);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;background:var(--bg-1)}
+.kpi-tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:7px 4px;border:1px solid var(--border);border-radius:6px;background:var(--bg-canvas);cursor:pointer;transition:all .15s;font-family:inherit}
+.kpi-tab:hover{border-color:#94BFFF;background:#F5F8FF}
+.kpi-tab .kpi-num{font-size:16px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums;color:var(--text-1)}
+.kpi-tab .kpi-lbl{font-size:11px;color:var(--text-3);line-height:1.2;white-space:nowrap}
+.kpi-tab[data-filter="all"] .kpi-num{color:#722ED1}
+.kpi-tab[data-filter="open"] .kpi-num{color:#F53F3F}
+.kpi-tab[data-filter="deferred"] .kpi-num{color:#FF7D00}
+.kpi-tab[data-filter="resolved"] .kpi-num{color:#00B42A}
+.kpi-tab[data-filter="all"].active{border-color:#722ED1;background:#F9F0FF;box-shadow:0 0 0 1px rgba(114,46,209,.15)}
+.kpi-tab[data-filter="all"].active .kpi-lbl{color:#722ED1;font-weight:500}
+.kpi-tab[data-filter="open"].active{border-color:#F53F3F;background:#FFECE8;box-shadow:0 0 0 1px rgba(245,63,63,.15)}
+.kpi-tab[data-filter="open"].active .kpi-lbl{color:#F53F3F;font-weight:500}
+.kpi-tab[data-filter="deferred"].active{border-color:#FF7D00;background:#FFF7E8;box-shadow:0 0 0 1px rgba(255,125,0,.15)}
+.kpi-tab[data-filter="deferred"].active .kpi-lbl{color:#FF7D00;font-weight:500}
+.kpi-tab[data-filter="resolved"].active{border-color:#00B42A;background:#E8FFEA;box-shadow:0 0 0 1px rgba(0,180,42,.15)}
+.kpi-tab[data-filter="resolved"].active .kpi-lbl{color:#00B42A;font-weight:500}
 .drawer-body{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px;background:var(--bg-canvas)}
-.anno-card{background:var(--bg-1);border:1px solid var(--border);border-radius:8px;padding:11px 12px;cursor:pointer;transition:all .15s}
+.anno-card{background:var(--bg-1);border:1px solid var(--border);border-radius:8px;padding:10px 12px;cursor:pointer;transition:all .15s}
 .anno-card:hover,.anno-card.active{border-color:var(--primary);box-shadow:0 2px 8px rgba(22,93,255,.08)}
 .anno-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;color:var(--text-3);margin-bottom:6px}
 .anno-meta-left{display:flex;align-items:center;gap:6px;min-width:0}
@@ -49,14 +66,28 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
 .anno-thumb{margin-top:8px;border-radius:4px;overflow:hidden;border:1px solid var(--border);max-height:110px;background:var(--bg-2)}
 .anno-thumb img{width:100%;height:auto;display:block;object-fit:cover}
 .anno-content{font-size:13px;color:var(--text-1);line-height:1.5;white-space:pre-wrap;word-break:break-word}
-.anno-reply{margin-top:8px;padding:6px 8px;background:var(--success-bg);border-radius:4px;font-size:12px;color:#007A1C}
-.anno-ops{display:flex;align-items:center;justify-content:space-between;margin-top:8px;padding-top:8px;border-top:1px dashed var(--border);font-size:12px;color:var(--text-3)}
+.rich-view{font-size:12.5px;color:var(--text-1);line-height:1.55;word-break:break-word;white-space:normal}
+.rich-view p{margin:0 0 4px}.rich-view p:last-child{margin-bottom:0}
+.rich-view ul,.rich-view ol{margin:4px 0;padding-left:18px}
+.rich-view img{max-width:100%;height:auto;border-radius:4px;border:1px solid var(--border);margin:4px 0;display:block}
+.att-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.att-chip{display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:3px 8px;border-radius:4px;background:var(--bg-2);border:1px solid var(--border);font-size:11.5px;color:var(--text-2);text-decoration:none;line-height:1.3}
+.att-chip:hover{border-color:var(--primary);color:var(--primary);background:var(--primary-light)}
+.att-chip-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:180px}
+.att-chip-del{border:0;background:transparent;color:var(--text-3);cursor:pointer;padding:0 2px;font-size:13px;line-height:1}
+.att-chip-del:hover{color:var(--danger)}
+.anno-reply{margin-top:8px;padding:6px 8px;background:var(--success-bg);border-radius:4px;font-size:12px;color:#007A1C;line-height:1.5;word-break:break-word}
+.anno-ops{display:flex;align-items:center;justify-content:flex-end;gap:6px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--border)}
+.btn-op{height:auto;padding:3px 9px;border:0;border-radius:4px;font-size:11.5px;line-height:1.4;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;justify-content:center;color:#fff;transition:opacity .15s}
+.btn-op:hover{opacity:.88}
+.btn-op-primary{background:var(--primary)}
+.btn-op-danger{background:var(--danger)}
 
 /* 截图标注画板全屏工作区 */
 .editor-mask{position:fixed;inset:0;top:48px;z-index:40;background:var(--bg-canvas);display:flex;flex-direction:column}
 .editor-mask.hidden{display:none}
 .editor-bar{height:44px;flex:0 0 44px;background:var(--bg-1);border-bottom:1px solid var(--border);padding:0 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
-.editor-main{flex:1;min-height:0;display:grid;grid-template-columns:1fr 310px}
+.editor-main{flex:1;min-height:0;display:grid;grid-template-columns:1fr 360px}
 .canvas-wrap{position:relative;overflow:auto;padding:16px;display:flex;align-items:center;justify-content:center;background:#E5E6EB}
 .canvas-box{position:relative;display:inline-block;box-shadow:0 8px 24px rgba(0,0,0,.14);border-radius:6px;overflow:hidden;background:#fff;line-height:0}
 .canvas-box canvas{display:block;max-width:100%;max-height:calc(100vh - 130px);cursor:crosshair}
@@ -68,6 +99,16 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
 .editor-side input,.editor-side textarea{width:100%;border:1px solid var(--border);border-radius:6px;padding:8px 10px;font:inherit;font-size:13px;background:var(--bg-2);color:var(--text-1);outline:none}
 .editor-side input::placeholder,.editor-side textarea::placeholder{color:#A9AEB8;opacity:1}
 .editor-side input:focus,.editor-side textarea:focus{background:var(--bg-1);border-color:var(--primary);box-shadow:0 0 0 2px rgba(22,93,255,.15)}
+.rich-box{border:1px solid var(--border);border-radius:6px;background:var(--bg-1);overflow:hidden;display:flex;flex-direction:column;flex:1;min-height:170px}
+.rich-box:focus-within{border-color:var(--primary);box-shadow:0 0 0 2px rgba(22,93,255,.15)}
+.rich-bar{display:flex;flex-wrap:wrap;align-items:center;gap:2px;padding:4px 6px;background:var(--bg-2);border-bottom:1px solid var(--border)}
+.rich-bar button{min-width:24px;height:22px;padding:0 5px;border:0;border-radius:4px;background:transparent;color:var(--text-2);font-size:12px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.rich-bar button:hover{background:rgba(22,93,255,.1);color:var(--primary)}
+.rich-bar .sep{width:1px;height:13px;background:var(--border);margin:0 2px}
+.rich-area{flex:1;min-height:120px;max-height:280px;overflow-y:auto;padding:8px 10px;font-size:13px;line-height:1.55;color:var(--text-1);outline:none;word-break:break-word}
+.rich-area:empty::before{content:attr(data-placeholder);color:#A9AEB8;pointer-events:none}
+.rich-area ul,.rich-area ol{margin:4px 0;padding-left:18px}
+.rich-area img{max-width:100%;height:auto;border-radius:4px;border:1px solid var(--border);margin:4px 0;display:block}
 
 .modal-mask{position:fixed;inset:0;background:rgba(29,33,41,.55);z-index:50;display:flex;align-items:center;justify-content:center;padding:16px}
 .modal-mask.hidden{display:none}
@@ -114,9 +155,10 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
         <button type="button" class="btn" id="close-drawer">收起</button>
       </div>
       <div class="drawer-filters">
-        <button type="button" class="btn active" data-filter="all">全部</button>
-        <button type="button" class="btn" data-filter="open">待处理</button>
-        <button type="button" class="btn" data-filter="resolved">已完成</button>
+        <button type="button" class="kpi-tab active" data-filter="all"><span class="kpi-num" id="cnt-all">0</span><span class="kpi-lbl">全部</span></button>
+        <button type="button" class="kpi-tab" data-filter="open"><span class="kpi-num" id="cnt-open">0</span><span class="kpi-lbl">待处理</span></button>
+        <button type="button" class="kpi-tab" data-filter="deferred"><span class="kpi-num" id="cnt-deferred">0</span><span class="kpi-lbl">滞后待办</span></button>
+        <button type="button" class="kpi-tab" data-filter="resolved"><span class="kpi-num" id="cnt-resolved">0</span><span class="kpi-lbl">已完成</span></button>
       </div>
       <div class="drawer-body" id="drawer-list"></div>
     </aside>
@@ -162,10 +204,41 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
       </div>
     </div>
     <div class="editor-side">
-      <div id="tool-guide" style="font-size:12px;color:var(--text-2);line-height:1.6;background:var(--bg-2);padding:10px 12px;border-radius:6px;border:1px solid var(--border)"></div>
-      <label style="flex:1">问题描述 / 修改建议
-        <textarea id="editor-content" style="flex:1;min-height:180px;resize:none" placeholder="选填：可结合左侧截图标记说明需要调整的内容（Ctrl/Cmd + Enter 提交）"></textarea>
+      <div id="tool-guide" style="font-size:12px;color:#1D2129;line-height:1.6;background:#EEF4FF;padding:10px 12px;border-radius:6px;border:1px solid #C5D9FF"></div>
+      <label><span>提交人 <span style="color:#F53F3F">*</span></span>
+        <input id="editor-author" type="text" maxlength="40" placeholder="填写您的姓名，方便团队沟通">
       </label>
+      <div style="display:flex;flex-direction:column;gap:6px;flex:1;min-height:190px">
+        <span style="font-size:12px;color:var(--text-2);font-weight:500">问题描述 / 修改建议（支持富文本与贴图）</span>
+        <div class="rich-box">
+          <div class="rich-bar" id="editor-rich-bar">
+            <button type="button" data-cmd="bold" title="加粗"><b>B</b></button>
+            <button type="button" data-cmd="italic" title="斜体"><i>I</i></button>
+            <button type="button" data-cmd="underline" title="下划线"><u>U</u></button>
+            <span class="sep"></span>
+            <button type="button" data-cmd="insertUnorderedList" title="无序列表">• 列表</button>
+            <button type="button" data-cmd="insertOrderedList" title="有序列表">1. 列表</button>
+            <button type="button" data-cmd="hiliteColor" data-val="#FFF3BF" title="高亮">高亮</button>
+            <button type="button" data-cmd="removeFormat" title="清除格式">清除</button>
+            <span class="sep"></span>
+            <label style="display:inline-flex;align-items:center;flex-direction:row;gap:0;padding:0 5px;height:22px;font-size:12px;color:var(--primary);cursor:pointer;font-weight:400">
+              <input id="editor-inline-img" type="file" accept="image/png,image/jpeg,image/webp" multiple style="display:none">
+              <span>+ 图片</span>
+            </label>
+          </div>
+          <div id="editor-content" class="rich-area" contenteditable="true" data-placeholder="选填：支持加粗、列表、Ctrl/Cmd+V 粘贴截图（Ctrl/Cmd + Enter 提交）"></div>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+          <span style="font-size:12px;color:var(--text-2);font-weight:500">附件（最多 5 个，单个 ≤ 10MB）</span>
+          <label class="btn" style="height:24px;padding:0 8px;font-size:11.5px;flex-direction:row;color:var(--primary);border-color:#94BFFF;background:#EEF4FF;cursor:pointer">
+            <input id="editor-att-input" type="file" multiple style="display:none">
+            <span>+ 上传附件</span>
+          </label>
+        </div>
+        <div id="editor-att-list" class="att-list" style="margin-top:0"></div>
+      </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:auto">
         <button type="button" class="btn" id="editor-cancel">取消并返回预览</button>
         <button type="button" class="btn primary" id="editor-submit">提交备注</button>
@@ -196,16 +269,46 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
           <button type="button" class="btn" id="snap-zoom-reset" style="padding:2px 7px">重置</button>
         </div>
       </div>
-      <div style="display:flex;flex-direction:column;gap:10px">
-        <div class="anno-card" style="cursor:default">
-          <div class="anno-meta">
-            <span id="snap-badge" class="tag"></span>
-            <span id="snap-status" class="tag"></span>
-          </div>
-          <div style="font-size:12px;color:var(--text-3);margin-bottom:6px" id="snap-meta"></div>
-          <div class="anno-content" id="snap-content"></div>
-          <div class="anno-reply" id="snap-reply" style="display:none"></div>
+      <div class="anno-card" style="cursor:default;display:flex;flex-direction:column;gap:14px;padding:14px;align-self:start">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:10px;border-bottom:1px solid var(--border)">
+          <span style="font-size:12px;color:var(--text-3);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" id="snap-meta"></span>
+          <span id="snap-status" class="tag" style="flex-shrink:0"></span>
         </div>
+        <div>
+          <div style="font-size:12px;font-weight:600;color:var(--text-2);margin-bottom:6px">问题描述</div>
+          <div class="anno-content rich-view" id="snap-content" style="background:var(--bg-2);padding:10px 12px;border-radius:6px"></div>
+          <div id="snap-atts" class="att-list" style="display:none"></div>
+        </div>
+        <div id="snap-reply-card" style="display:none;flex-direction:column;gap:6px;padding-top:12px;border-top:1px dashed var(--border)">
+          <div style="font-size:12px;font-weight:600;color:#007A1C">处理答复</div>
+          <div id="snap-reply" style="font-size:13px;line-height:1.55;color:#1D2129;white-space:pre-wrap;word-break:break-word;background:#F6FFED;border:1px solid #B7EB8F;padding:10px 12px;border-radius:6px"></div>
+        </div>
+        <div id="snap-modal-ops" style="display:none;justify-content:flex-end;gap:8px;padding-top:12px;border-top:1px solid var(--border)">
+          <button type="button" class="btn-op btn-op-primary" style="padding:5px 12px;font-size:12px" id="snap-btn-edit">编辑内容/截图</button>
+          <button type="button" class="btn-op btn-op-primary" style="padding:5px 12px;font-size:12px;display:none" id="snap-btn-reopen">移交待处理</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 滞后待办二次确认移交弹窗 -->
+<div class="modal-mask hidden" id="reopen-modal">
+  <div class="modal" style="width:min(440px,92vw);max-height:auto">
+    <div class="modal-head">
+      <strong>确认移交待处理</strong>
+      <button type="button" class="btn" id="reopen-close">关闭</button>
+    </div>
+    <div style="padding:16px;display:flex;flex-direction:column;gap:12px">
+      <div style="font-size:13px;line-height:1.6;color:var(--text-2);background:#FFF7E8;border:1px solid #FFD591;padding:10px 12px;border-radius:6px">
+        请确认该滞后事项的相关材料已补充或办理完成，移交后将重新进入团队「待处理」队列，系统会自动记录本次移交过程。
+      </div>
+      <label style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-2);font-weight:500">补充说明（选填）
+        <textarea id="reopen-note" rows="3" maxlength="300" placeholder="可填写本次补充或确认的说明，如：相关材料已补齐" style="width:100%;border:1px solid var(--border);border-radius:6px;padding:8px 10px;font:inherit;font-size:13px;background:var(--bg-2);color:var(--text-1);outline:none;resize:vertical"></textarea>
+      </label>
+      <div style="display:flex;justify-content:flex-end;gap:8px">
+        <button type="button" class="btn" id="reopen-cancel">取消</button>
+        <button type="button" class="btn primary" id="reopen-confirm">确认已办结并移交</button>
       </div>
     </div>
   </div>
@@ -288,7 +391,56 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
     });
   }
 
-  function openBoardWithImage(srcUrl, presetOps, titleText, contentText, editId) {
+  function escapeHtml(str) {
+    return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function formatFileSize(bytes) {
+    const n = Number(bytes || 0);
+    if (n < 1024) return n + 'B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + 'KB';
+    return (n / (1024 * 1024)).toFixed(1) + 'MB';
+  }
+  function renderRichInto(elNode, item) {
+    if (item.content_html) {
+      elNode.classList.add('rich-view');
+      elNode.innerHTML = item.content_html;
+      return true;
+    }
+    if (item.content) {
+      elNode.classList.remove('rich-view');
+      elNode.textContent = item.content;
+      return true;
+    }
+    return false;
+  }
+  function renderEditorAttachments() {
+    const box = el('editor-att-list');
+    if (!box) return;
+    box.innerHTML = '';
+    (state.keepAttachments || []).forEach(att => {
+      const chip = document.createElement('span');
+      chip.className = 'att-chip';
+      chip.innerHTML = `<span class="att-chip-name" title="${escapeHtml(att.filename)}">📎 ${escapeHtml(att.filename)} (${formatFileSize(att.size_bytes)})</span>`;
+      const del = document.createElement('button');
+      del.type = 'button'; del.className = 'att-chip-del'; del.textContent = '×';
+      del.onclick = () => { state.keepAttachments = state.keepAttachments.filter(x => x.id !== att.id); renderEditorAttachments(); };
+      chip.appendChild(del);
+      box.appendChild(chip);
+    });
+    (state.newAttachments || []).forEach((att, idx) => {
+      const chip = document.createElement('span');
+      chip.className = 'att-chip';
+      chip.style.borderColor = '#94BFFF';
+      chip.innerHTML = `<span class="att-chip-name" title="${escapeHtml(att.filename)}">📎 ${escapeHtml(att.filename)} (${formatFileSize(att.size_bytes)})</span>`;
+      const del = document.createElement('button');
+      del.type = 'button'; del.className = 'att-chip-del'; del.textContent = '×';
+      del.onclick = () => { state.newAttachments.splice(idx, 1); renderEditorAttachments(); };
+      chip.appendChild(del);
+      box.appendChild(chip);
+    });
+  }
+
+  function openBoardWithImage(srcUrl, presetOps, titleText, contentText, editId, authorText, contentHtml, attachments) {
     const r = el('stage').getBoundingClientRect();
     const fallbackW = Math.max(800, Math.round(r.width)), fallbackH = Math.max(500, Math.round(r.height));
     state.editingId = editId || null;
@@ -296,10 +448,23 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
     state.selectedIdx = -1;
     state.curOp = null;
     state.rawDataUrl = srcUrl && srcUrl.startsWith('data:') ? srcUrl : '';
+    state.keepAttachments = Array.isArray(attachments) ? attachments.slice() : [];
+    state.newAttachments = [];
     textInline.style.display = 'none';
     updateSelectionUi();
     el('editor-title').textContent = titleText || '截图标注画板';
-    el('editor-content').value = contentText || '';
+    let savedAuthor = '';
+    try { savedAuthor = localStorage.getItem('hub_anno_author') || localStorage.getItem('hub_anno_author_' + cfg.code) || ''; } catch {}
+    el('editor-author').value = (authorText !== undefined ? authorText : savedAuthor) || '';
+    const ed = el('editor-content');
+    if (contentHtml) {
+      ed.innerHTML = contentHtml;
+    } else if (contentText) {
+      ed.innerHTML = escapeHtml(contentText).replace(/\n/g, '<br>');
+    } else {
+      ed.innerHTML = '';
+    }
+    renderEditorAttachments();
     el('btn-recapture').style.display = editId ? 'none' : 'inline-flex';
     el('mode-preview').classList.remove('active');
     el('mode-annotate').classList.add('active');
@@ -326,7 +491,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
   async function enterAnnotateMode() {
     toast('正在截取当前画面…');
     const dataUrl = await requestSnapshot();
-    openBoardWithImage(dataUrl, [], '截图标注画板', '', null);
+    openBoardWithImage(dataUrl, [], '截图标注画板', '', null, undefined, '', []);
   }
 
   function enterEditMode(item) {
@@ -335,7 +500,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
     const bgUrl = item.has_snapshot
       ? ('/s/' + encodeURIComponent(cfg.code) + '/snapshots/' + item.id + '_bg.jpg?v=' + encodeURIComponent(item.updated_at || ''))
       : '';
-    openBoardWithImage(bgUrl, sh.ops || [], '编辑截图标注', item.content || '', item.id);
+    openBoardWithImage(bgUrl, sh.ops || [], '编辑截图标注', item.content || '', item.id, item.author_name || '', item.content_html || '', item.attachments || []);
   }
 
   function exitAnnotateMode() {
@@ -447,8 +612,8 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
     const g = TOOL_GUIDES[tool] || TOOL_GUIDES.rect;
     const box = el('tool-guide');
     if (!box) return;
-    box.innerHTML = `<div style="font-weight:600;color:var(--text-1);margin-bottom:4px">${g.title}</div>` +
-      g.steps.map(s => `<div style="color:var(--text-3)">${s}</div>`).join('');
+    box.innerHTML = `<div style="font-weight:600;color:#165DFF;margin-bottom:4px">${g.title}</div>` +
+      g.steps.map(s => `<div style="color:#4E5969">${s}</div>`).join('');
   }
 
   function selectTool(next) {
@@ -873,9 +1038,84 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
     }
   });
 
+  function insertEditorImageFile(file) {
+    if (!file || !/^image\/(png|jpeg|webp)$/i.test(file.type)) { toast('仅支持 PNG、JPG、WebP 图片'); return; }
+    if (file.size > 5 * 1024 * 1024) { toast('单张图片不能超过 5MB'); return; }
+    const ed = el('editor-content');
+    if (ed.querySelectorAll('img').length >= 10) { toast('单条最多插入 10 张图片'); return; }
+    const reader = new FileReader();
+    reader.onload = ev => {
+      ed.focus();
+      const img = document.createElement('img');
+      img.src = ev.target.result;
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount && ed.contains(sel.anchorNode)) {
+        const range = sel.getRangeAt(0);
+        range.deleteContents();
+        range.insertNode(img);
+        range.setStartAfter(img);
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      } else {
+        ed.appendChild(img);
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+  el('editor-rich-bar').addEventListener('mousedown', e => {
+    if (e.target.closest('button')) e.preventDefault();
+  });
+  el('editor-rich-bar').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-cmd]');
+    if (!btn) return;
+    const ed = el('editor-content');
+    ed.focus();
+    document.execCommand(btn.dataset.cmd, false, btn.dataset.val || null);
+  });
+  el('editor-inline-img').addEventListener('change', e => {
+    const files = Array.from(e.target.files || []);
+    files.forEach(insertEditorImageFile);
+    e.target.value = '';
+  });
+  el('editor-content').addEventListener('paste', e => {
+    const items = (e.clipboardData && e.clipboardData.items) || [];
+    let handled = false;
+    for (const it of items) {
+      if (it.kind === 'file' && /^image\//i.test(it.type)) {
+        handled = true;
+        insertEditorImageFile(it.getAsFile());
+      }
+    }
+    if (handled) e.preventDefault();
+  });
+  el('editor-att-input').addEventListener('change', e => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    files.forEach(file => {
+      const total = (state.keepAttachments ? state.keepAttachments.length : 0) + (state.newAttachments ? state.newAttachments.length : 0);
+      if (total >= 5) { toast('单条标注最多上传 5 个附件'); return; }
+      if (file.size > 10 * 1024 * 1024) { toast(`附件 ${file.name} 超过 10MB 限制`); return; }
+      if (!file.size) { toast(`附件 ${file.name} 内容为空`); return; }
+      const reader = new FileReader();
+      reader.onload = ev => {
+        state.newAttachments.push({filename: file.name, mime_type: file.type || 'application/octet-stream', size_bytes: file.size, data_url: ev.target.result});
+        renderEditorAttachments();
+      };
+      reader.readAsDataURL(file);
+    });
+  });
+
   async function submitAnnotation() {
-    const content = el('editor-content').value.trim();
-    if (!content && !state.ops.length && !state.bgImg) { toast('请添加标记或填写说明'); return; }
+    const author_name = el('editor-author').value.trim();
+    if (!author_name) { toast('请填写提交人'); el('editor-author').focus(); return; }
+    const ed = el('editor-content');
+    const content = (ed.textContent || '').replace(/\u200B/g, '').trim();
+    const hasInlineImg = !!ed.querySelector('img');
+    const content_html = (content || hasInlineImg) ? ed.innerHTML.trim() : '';
+    const hasAtt = (state.keepAttachments && state.keepAttachments.length > 0) || (state.newAttachments && state.newAttachments.length > 0);
+    if (!content && !hasInlineImg && !hasAtt && !state.ops.length && !state.bgImg) { toast('请添加标记、说明或附件'); return; }
+    try { localStorage.setItem('hub_anno_author', author_name); } catch {}
     const lastOp = state.ops[state.ops.length - 1];
     const mainTool = lastOp ? lastOp.type : state.tool;
     const mainColor = lastOp ? lastOp.color : state.color;
@@ -884,20 +1124,26 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
     try {
       if (state.editingId) {
         await api('/s/' + encodeURIComponent(cfg.code) + '/annotations/' + state.editingId, 'PUT', {
+          author_name,
           tool_type: mainTool === 'text' ? 'pin' : mainTool,
           color: mainColor,
           shape: shapePayload,
           content,
+          content_html,
+          keep_attachment_ids: (state.keepAttachments || []).map(x => x.id),
+          new_attachments: state.newAttachments || [],
           snapshot_data: compositeUrl
         });
         toast('标注已更新');
       } else {
         await api('/s/' + encodeURIComponent(cfg.code) + '/annotations', 'POST', {
-          author_name: cfg.recipient || '访客',
+          author_name,
           tool_type: mainTool === 'text' ? 'pin' : mainTool,
           color: mainColor,
           shape: shapePayload,
           content,
+          content_html,
+          attachments: state.newAttachments || [],
           snapshot_data: compositeUrl,
           raw_snapshot_data: state.rawDataUrl || '',
           page_label: state.pageLabel,
@@ -977,25 +1223,87 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
       empty.style.display = 'block';
       el('snap-ctrl').style.display = 'none';
     }
-    el('snap-badge').textContent = '备注';
-    el('snap-status').textContent = item.status === 'resolved' ? '团队已标记完成' : '待处理';
-    el('snap-status').className = 'tag ' + (item.status === 'resolved' ? 'green' : 'warn');
+    el('snap-status').textContent = item.status === 'resolved' ? '已完成' : (item.status === 'deferred' ? '滞后待办' : '待处理');
+    el('snap-status').className = 'tag ' + (item.status === 'resolved' ? 'green' : (item.status === 'deferred' ? 'defer' : 'warn'));
     el('snap-meta').textContent = (item.author_name || '访客') + ' · ' + item.created_at;
-    el('snap-content').textContent = item.content || '（仅截图标记）';
-    const replyEl = el('snap-reply');
-    if (item.reply_note) {
-      replyEl.textContent = '团队处理说明：' + item.reply_note;
-      replyEl.style.display = 'block';
+    const sc = el('snap-content');
+    if (!renderRichInto(sc, item)) {
+      sc.classList.remove('rich-view');
+      sc.textContent = (item.attachments && item.attachments.length) ? '（仅上传附件）' : '（仅截图标记）';
+    }
+    const sa = el('snap-atts');
+    if (item.attachments && item.attachments.length) {
+      sa.innerHTML = item.attachments.map(a => `<a class="att-chip" href="${escapeHtml(a.url)}" target="_blank" rel="noopener"><span class="att-chip-name" title="${escapeHtml(a.filename)}">📎 ${escapeHtml(a.filename)} (${formatFileSize(a.size_bytes)})</span></a>`).join('');
+      sa.style.display = 'flex';
     } else {
-      replyEl.style.display = 'none';
+      sa.innerHTML = '';
+      sa.style.display = 'none';
+    }
+    const replyEl = el('snap-reply');
+    const replyCard = el('snap-reply-card');
+    if (item.reply_note) {
+      replyEl.textContent = item.reply_note;
+      replyCard.style.display = 'flex';
+    } else {
+      replyCard.style.display = 'none';
+    }
+    const mOps = el('snap-modal-ops');
+    const mEdit = el('snap-btn-edit');
+    const mReopen = el('snap-btn-reopen');
+    if (item.can_edit) {
+      mOps.style.display = 'flex';
+      mEdit.onclick = () => { el('snap-modal').classList.add('hidden'); enterEditMode(item); };
+      if (item.status === 'deferred') {
+        mReopen.style.display = 'inline-flex';
+        mReopen.onclick = () => openReopenModal(item);
+      } else {
+        mReopen.style.display = 'none';
+      }
+    } else {
+      mOps.style.display = 'none';
     }
     el('snap-modal').classList.remove('hidden');
   }
+  let reopenTargetItem = null;
+  function openReopenModal(item) {
+    reopenTargetItem = item;
+    el('reopen-note').value = '';
+    el('reopen-modal').classList.remove('hidden');
+  }
+  function closeReopenModal() {
+    reopenTargetItem = null;
+    el('reopen-modal').classList.add('hidden');
+  }
+  el('reopen-close').onclick = closeReopenModal;
+  el('reopen-cancel').onclick = closeReopenModal;
+  el('reopen-modal').onclick = e => { if (e.target === el('reopen-modal')) closeReopenModal(); };
+  el('reopen-confirm').onclick = async () => {
+    if (!reopenTargetItem) return;
+    const item = reopenTargetItem;
+    const note = el('reopen-note').value.trim();
+    try {
+      await api('/s/' + encodeURIComponent(cfg.code) + '/annotations/' + item.id + '/reopen', 'POST', {note});
+      closeReopenModal();
+      el('snap-modal').classList.add('hidden');
+      toast('已确认并移交待处理，过程已记录');
+      await loadAnnotations(true);
+    } catch (err) {
+      toast(err.message || '移交失败');
+    }
+  };
   el('snap-close').onclick = () => el('snap-modal').classList.add('hidden');
   el('snap-modal').onclick = e => { if (e.target === el('snap-modal')) el('snap-modal').classList.add('hidden'); };
 
   function renderDrawer() {
-    el('anno-count').textContent = String(state.annotations.length);
+    const allCnt = state.annotations.length;
+    const openCnt = state.annotations.filter(a => a.status === 'open').length;
+    const deferCnt = state.annotations.filter(a => a.status === 'deferred').length;
+    const resCnt = state.annotations.filter(a => a.status === 'resolved').length;
+    el('anno-count').textContent = String(allCnt);
+    if (el('cnt-all')) el('cnt-all').textContent = String(allCnt);
+    if (el('cnt-open')) el('cnt-open').textContent = String(openCnt);
+    if (el('cnt-deferred')) el('cnt-deferred').textContent = String(deferCnt);
+    if (el('cnt-resolved')) el('cnt-resolved').textContent = String(resCnt);
     const box = el('drawer-list');
     const list = state.annotations.filter(a => state.filter === 'all' || a.status === state.filter);
     if (!list.length) {
@@ -1007,36 +1315,48 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
       const card = document.createElement('div');
       card.className = 'anno-card' + (item.id === state.activeId ? ' active' : '');
       card.onclick = () => openSnapModal(item);
-      const originTag = item.is_inherited ? `<span class="tag warn">来自 ${item.origin_version_label || '上一版'}</span>` : '';
-      const statusTag = `<span class="tag ${item.status==='resolved'?'green':'warn'}">${item.status==='resolved'?'已完成':'待处理'}</span>`;
+      const originTag = item.is_inherited ? `<span class="tag warn">来自 ${escapeHtml(item.origin_version_label || '上一版')}</span>` : '';
+      const dotColor = item.status === 'resolved' ? '#00B42A' : (item.status === 'deferred' ? '#FF7D00' : '#F53F3F');
       const thumbHtml = item.has_snapshot ? `<div class="anno-thumb"><img src="/s/${encodeURIComponent(cfg.code)}/snapshots/${item.id}.jpg?v=${encodeURIComponent(item.updated_at||'')}" alt="缩略图"></div>` : '';
+      const attsHtml = (item.attachments && item.attachments.length)
+        ? `<div class="att-list">${item.attachments.map(a => `<a class="att-chip" href="${escapeHtml(a.url)}" target="_blank" rel="noopener"><span class="att-chip-name" title="${escapeHtml(a.filename)}">📎 ${escapeHtml(a.filename)} (${formatFileSize(a.size_bytes)})</span></a>`).join('')}</div>`
+        : '';
+      const hasOps = item.can_edit || item.can_delete;
       card.innerHTML = `
         <div class="anno-meta">
           <div class="anno-meta-left">
-            <span class="dot" style="background:${item.color||'#165DFF'}"></span>
+            <span class="dot" style="background:${dotColor}"></span>
             <strong style="color:var(--text-1)">#${idx+1}</strong>
             ${originTag}
           </div>
-          ${statusTag}
+          <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:165px">${escapeHtml(item.author_name || '访客')} · ${item.created_at.slice(5,16)}</span>
         </div>
-        <div class="anno-content"></div>
         ${thumbHtml}
+        <div class="anno-content" style="margin-top:6px"></div>
+        ${attsHtml}
         ${item.reply_note ? `<div class="anno-reply"></div>` : ''}
-        <div class="anno-ops">
-          <span>${item.author_name || '访客'} · ${item.created_at.slice(5,16)}</span>
-          <span class="op-btns" style="display:flex;gap:6px"></span>
-        </div>`;
+        ${hasOps ? `<div class="anno-ops"><span class="op-btns" style="display:flex;gap:6px"></span></div>` : ''}`;
       const cEl = card.querySelector('.anno-content');
-      if (item.content) cEl.textContent = item.content;
-      else cEl.style.display = 'none';
-      if (item.reply_note) card.querySelector('.anno-reply').textContent = '修改说明：' + item.reply_note;
+      if (!renderRichInto(cEl, item)) cEl.style.display = 'none';
+      card.querySelectorAll('.att-chip').forEach(a => a.addEventListener('click', ev => ev.stopPropagation()));
+      if (item.reply_note) card.querySelector('.anno-reply').textContent = '我方回复：' + item.reply_note;
       const ops = card.querySelector('.op-btns');
-      if (item.can_edit) {
+      if (ops && item.can_edit) {
+        if (item.status === 'deferred') {
+          const reopenBtn = document.createElement('button');
+          reopenBtn.type = 'button'; reopenBtn.className = 'btn-op btn-op-primary';
+          reopenBtn.textContent = '移交待处理';
+          reopenBtn.onclick = ev => { ev.stopPropagation(); openReopenModal(item); };
+          ops.appendChild(reopenBtn);
+        }
         const editBtn = document.createElement('button');
-        editBtn.type = 'button'; editBtn.className = 'btn'; editBtn.textContent = '编辑';
+        editBtn.type = 'button'; editBtn.className = 'btn-op btn-op-primary'; editBtn.textContent = '编辑';
         editBtn.onclick = ev => { ev.stopPropagation(); enterEditMode(item); };
+        ops.appendChild(editBtn);
+      }
+      if (ops && item.can_delete) {
         const delBtn = document.createElement('button');
-        delBtn.type = 'button'; delBtn.className = 'btn danger'; delBtn.textContent = '删除';
+        delBtn.type = 'button'; delBtn.className = 'btn-op btn-op-danger'; delBtn.textContent = '删除';
         delBtn.onclick = async ev => {
           ev.stopPropagation();
           if (!confirm('确认删除该条备注？')) return;
@@ -1046,7 +1366,6 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
             await loadAnnotations(true);
           } catch (err) { toast(err.message || '删除失败'); }
         };
-        ops.appendChild(editBtn);
         ops.appendChild(delBtn);
       }
       box.appendChild(card);
@@ -1057,7 +1376,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
     try {
       const res = await api('/s/' + encodeURIComponent(cfg.code) + '/annotations');
       const items = res.items || [];
-      const digest = items.map(x => `${x.id}:${x.updated_at}:${x.status}`).join('|');
+      const digest = items.map(x => `${x.id}:${x.updated_at}:${x.status}:${(x.attachments||[]).length}:${(x.content_html||'').length}`).join('|');
       if (digest !== state.lastDigest) {
         state.lastDigest = digest;
         state.annotations = items;

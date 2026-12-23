@@ -452,13 +452,64 @@ class HubTest(unittest.TestCase):
 
         self.request(admin, f"/api/annotation-replies/{rid}", "DELETE")
         self.assertEqual(self.request(admin, f"/api/annotations/{a1['id']}/replies")[0]["items"], [])
-        # 再新增一条 open 标注 a3 用于测试跨版本继承，同时删除 a2
+
+        # 共享协同编辑保存（直接覆盖更新，无需聊天式发送）与滞后处理状态流转
+        collab1 = self.request(admin, f"/api/annotations/{a1['id']}/collab", "PUT", {
+            "content":f"<b>共享协同</b>：<img src=\"{tiny_png}\">"
+        })[0]["collab"]
+        cid = collab1["id"]
+        self.assertIn(f"/api/annotation-replies/{cid}/image/0", collab1["content"])
+        collab2 = self.request(admin, f"/api/annotations/{a1['id']}/collab", "PUT", {
+            "content":f"<b>共享协同已更新</b>：<img src=\"/api/annotation-replies/{cid}/image/0\"><img src=\"{tiny_png}\">"
+        })[0]["collab"]
+        self.assertEqual(collab2["id"], cid)
+        self.assertIn(f"/api/annotation-replies/{cid}/image/1", collab2["content"])
+        self.assertIsNone(self.request(admin, f"/api/annotations/{a1['id']}/collab", "PUT", {"content":""})[0]["collab"])
+
+        self.request(admin, f"/api/annotations/{a2['id']}", "PUT", {"status":"deferred","reply_note":"待客户补充材料"})
+        visitor_list2 = self.request(visitor, f"/s/{s1['code']}/annotations")[0]["items"]
+        a2_item = [x for x in visitor_list2 if x["id"] == a2["id"]][0]
+        self.assertEqual(a2_item["status"], "deferred")
+        self.assertEqual(a2_item["reply_note"], "待客户补充材料")
+        self.assertTrue(a2_item["can_edit"])
+        self.assertFalse(a2_item["can_delete"])
+        # 滞后状态支持访客编辑内容与截图，但不允许直接删除；通过二次确认移交待处理并记录审计日志
+        self.request(visitor, f"/s/{s1['code']}/annotations/{a2['id']}", "DELETE", status=403)
+        self.request(visitor, f"/s/{s1['code']}/annotations/{a2['id']}", "PUT", {"content":"滞后补充修改"})
+        self.request(visitor, f"/s/{s1['code']}/annotations/{a2['id']}/reopen", "POST", {"note":"材料已补齐"})
+        visitor_list3 = self.request(visitor, f"/s/{s1['code']}/annotations")[0]["items"]
+        a2_reopened = [x for x in visitor_list3 if x["id"] == a2["id"]][0]
+        self.assertEqual(a2_reopened["status"], "open")
+        self.assertIn("[已补充说明] 材料已补齐", a2_reopened["content"])
+        self.assertTrue(any("移交待处理" in x["detail"] for x in self.request(admin, "/api/system-logs")[0]["items"]))
+        # 再新增一条带富文本与附件的 open 标注 a3（先删除 a2），验证安全清洗、内嵌图与附件下载，并同时兼容无 content_html 的历史纯文本标注 a1
         self.request(visitor, f"/s/{s1['code']}/annotations/{a2['id']}", "DELETE")
+        att_b64 = base64.b64encode(b"attachment-hello").decode()
         with patch.object(server, "ANNOTATE_DIGEST_DELAY", 0.05), patch.object(server, "send_email_async"):
             a3 = self.request(visitor, f"/s/{s1['code']}/annotations", "POST", {
-                "tool_type":"pin","color":"#FF7D00","shape":{"x":50,"y":50},"content":"待下一版确认字段",
+                "tool_type":"pin","color":"#FF7D00","shape":{"x":50,"y":50},
+                "content":"待下一版确认字段",
+                "content_html":f'<p><b>加粗说明</b><img src="{tiny_png}"><script>alert(1)</script></p>',
+                "attachments":[{"filename":"需求说明.txt","mime_type":"text/plain","data_url":f"data:text/plain;base64,{att_b64}"}],
             })[0]["item"]
             time.sleep(0.12)
+        self.assertIn("<b>加粗说明</b>", a3["content_html"])
+        self.assertNotIn("<script>", a3["content_html"])
+        self.assertIn(f"/s/{s1['code']}/inline/{a3['id']}/0", a3["content_html"])
+        self.assertEqual(len(a3["attachments"]), 1)
+        self.assertEqual(a3["attachments"][0]["filename"], "需求说明.txt")
+        with visitor.open(Request(self.url + a3["attachments"][0]["url"]), timeout=5) as att_resp:
+            self.assertEqual(att_resp.read(), b"attachment-hello")
+        with visitor.open(Request(self.url + f"/s/{s1['code']}/inline/{a3['id']}/0"), timeout=5) as img_resp:
+            self.assertTrue(img_resp.read().startswith(b"\x89PNG"))
+        admin_annos = self.request(admin, f"/api/annotations?project_id={pid}")[0]["items"]
+        a3_admin = [x for x in admin_annos if x["id"] == a3["id"]][0]
+        a1_admin = [x for x in admin_annos if x["id"] == a1["id"]][0]
+        self.assertEqual(a1_admin["content_html"], "")
+        self.assertEqual(a1_admin["attachments"], [])
+        self.assertIn(f"/api/annotations/{a3['id']}/inline/0", a3_admin["content_html"])
+        with admin.open(Request(self.url + a3_admin["attachments"][0]["url"]), timeout=5) as att_resp2:
+            self.assertEqual(att_resp2.read(), b"attachment-hello")
         # 失效 s1 并发布新版本 v2，新建 s2 默认沿用全部历史批注（a1、a3 均继承），切为 none 后仅看当前版本
         self.request(admin, f"/api/shares/{s1['id']}", "PUT", {"is_active":False})
         self.request(admin, f"/api/versions/{v1['id']}/set-live", "POST", {"is_live":False})
