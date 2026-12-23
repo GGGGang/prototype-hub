@@ -516,6 +516,7 @@ input[type=checkbox]{accent-color:var(--color-primary)}
                     <th class="center sticky-left" style="width:64px;min-width:64px">序号</th>
                     <th v-if="shareProjectId===null">项目</th>
                     <th>接收人</th>
+                    <th>分享短码</th>
                     <th>目标版本</th>
                     <th>提取码</th>
                     <th class="center">状态</th>
@@ -530,6 +531,7 @@ input[type=checkbox]{accent-color:var(--color-primary)}
                     <td class="center sticky-left" style="width:64px;min-width:64px">{{ (sharePage-1)*sharePageSize+idx+1 }}</td>
                     <td v-if="shareProjectId===null">{{ row.project_name }}<span v-if="row.project_archived" class="tag" style="margin-left:6px">已归档</span></td>
                     <td>{{ row.recipient }}</td>
+                    <td><code>{{ row.code }}</code></td>
                     <td>
                       <a v-if="row.version_id" :href="'/s/'+row.code" target="_blank" rel="noopener noreferrer" class="text-btn" style="text-decoration:none;display:inline-flex;align-items:center;gap:4px" title="点击打开分享预览">
                         <span class="ver-code" style="color:var(--color-primary)">{{ row.pinned_label || ('v'+row.pinned_rev+'.0') }}</span>
@@ -551,7 +553,7 @@ input[type=checkbox]{accent-color:var(--color-primary)}
                       <span v-else class="muted">已归档</span>
                     </td>
                   </tr>
-                  <tr v-if="!filteredShares.length"><td :colspan="shareProjectId===null?10:9" class="empty">暂无分享链接</td></tr>
+                  <tr v-if="!filteredShares.length"><td :colspan="shareProjectId===null?11:10" class="empty">暂无分享链接</td></tr>
                 </tbody>
               </table>
             </div>
@@ -1106,7 +1108,7 @@ input[type=checkbox]{accent-color:var(--color-primary)}
         <div class="field" style="margin:0">
           <label>关联分享链接（选填，关联后客户页可见）</label>
           <el-select v-model="annoCreateForm.share_id" clearable size="small" placeholder="不关联（仅后台留档）" @change="onAnnoCreateShareChange" style="width:100%">
-            <el-option v-for="s in annoCreateShares" :key="s.id" :label="s.recipient + ' (' + s.code + ')'" :value="s.id"></el-option>
+            <el-option v-for="s in annoCreateShares" :key="s.id" :label="s.recipient + ' · ' + (s.pinned_label || (s.pinned_rev ? ('v'+s.pinned_rev+'.0') : '跟随线上')) + ' (' + s.code + ')'" :value="s.id"></el-option>
           </el-select>
         </div>
       </div>
