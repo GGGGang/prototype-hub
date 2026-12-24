@@ -1,6 +1,8 @@
 # Prototype Hub
 
-**告别“发压缩包 + 微信截图扯皮 + 反馈无追踪”——一站式私有原型托管、客户可视化评审与团队协同闭环平台。**
+**Say goodbye to "sending ZIP archives + messy WeChat/Slack screenshot threads + untracked feedback" — an all-in-one self-hosted prototype hosting, visual client review, and team collaboration platform.**
+
+**English** | [简体中文](README.zh-CN.md)
 
 ![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)
 ![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-2EA44F)
@@ -8,86 +10,87 @@
 ![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker&logoColor=white)
 ![License](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-lightgrey)
 
-**Prototype Hub** 是一个**零第三方依赖**的轻量级私有原型托管与客户评审协同平台。内置 **远程 MCP Server（`/mcp`）** 与 **SQLite** 存储，彻底打通：
+**Prototype Hub** is a **zero-dependency**, lightweight, self-hosted platform for interactive HTML prototype hosting and client review collaboration. Powered by a built-in **Remote MCP Server (`/mcp`)** and **SQLite**, it bridges the full loop:
 
-> **原型发布（Web / MCP） → 安全分享（提取码 / 水印） → 客户免登录截图标注（富文本 + 附件） → 团队内部协同与三态闭环 → AI 拉取反馈自动迭代**
-
----
-
-## 核心解决什么问题？
-
-在传统的软件原型（HTML / Axure / AI 生成原型）交付与评审中，团队通常会遇到四大痛点：
-
-1. **交付体验割裂，版本易混乱**：把 HTML 打包发微信或邮件，客户本地打开常缺资源、不知道看哪个版本；原型迭代后，历史意见和最新版本脱节。
-2. **反馈描述不清，沟通成本高**：客户用截图软件截半张图发群里说“这里改一下”，研发/产品找不到对应页面和上下文，来回确认耗时。
-3. **“滞后待办”与内部讨论容易遗漏**：客户常提出“这里等我方补资料后再改”的滞后事项，散落在聊天记录里极易遗忘；而研发团队内部的方案讨论又不方便直接暴露给客户。
-4. **AI 原型无法直接对接客户意见**：用 AI 写完原型后，仍需人工收集整理客户反馈，再手动喂给 AI 修改。
-
-**Prototype Hub** 针对上述痛点，提供从“安全托管分享”到“客户标注—内部协同—滞后闭环—AI 自动迭代”的全链路解决方案。
+> **Publish Prototype (Web / MCP) → Secure Share (Passcode / Watermark) → Login-free Visual Annotation (Rich Text + Attachments) → Team Collaboration & 3-State Closure → AI-driven Iteration via MCP**
 
 ---
 
-## 核心功能模块
+## Core Problems Solved
 
-### 1. 项目与版本管理（双轨发布）
-- **SemVer 语义化版本**：支持 Web 手动上传单文件 HTML/ZIP 原型，或通过远程 MCP / CLI 自动推送，完整记录版本号、更新日志、Git 分支与 Commit 信息。
-- **线上版本切换与标签管理**：支持为版本打标签（如 `里程碑`、`评审定稿`、`内测`、`客户演示`），一键切换对外「当前线上版本」，支持项目归档与只读保护。
+When delivering and reviewing software prototypes (HTML / Axure / AI-generated prototypes), teams routinely face four pain points:
 
-### 2. 安全分享与聚合通知
-- **精细化访问控制**：为不同客户或评审组生成独立短链，支持提取码校验（含防爆破锁定）、访问次数上限、有效期（小时级精确控制）及自定义动态防泄密水印。
-- **项目级成员共享**：同一项目下的成员均可查看与管理该项目下的分享链接，告别“仅创建人可见”的协作壁垒。
-- **自定义周期聚合邮件提醒**：客户提交新标注后，支持按设定周期（最小 `0.5` 小时）聚合发送邮件通知，并可灵活选择通知范围（仅项目成员或指定接收人），避免邮件轰炸。
+1. **Fragmented delivery & version chaos**: Sending HTML files in chats breaks relative assets or leaves clients unsure which version is current; historical feedback gets disconnected after iterations.
+2. **Unclear feedback & high communication cost**: Clients paste half-cropped screenshots into group chats saying "fix this," forcing PMs and engineers to hunt for the exact page and context.
+3. **Lost "deferred todos" & leaked internal discussions**: Requests like *"hold on until we provide the final data"* are easily forgotten in chat logs, while internal engineering discussions shouldn't be exposed to external clients.
+4. **Disconnected AI workflows**: After generating prototypes with AI, teams still have to manually gather scattered feedback and feed it back to the coding agent.
 
-### 3. 客户免登录可视化评审（`review.html`）
-- **4 色状态仪表盘**：抽屉顶部以仪表盘卡片直观统计并一键筛选 `全部`、`待处理`、`滞后待办`、`已完成`。
-- **所见即所得截图标注**：支持定格当前原型画面，提供框选、箭头、画笔、文字（支持字号调节与快捷键换行）、打点等标注工具，并在右侧列表紧凑展示序号、提交人、截图缩略图、客户内容、我方回复及操作按钮。
-- **富文本反馈与附件上传**：客户无需登录即可填写姓名（浏览器自动记忆），使用富文本编辑器（加粗/斜体/下划线/列表/高亮/粘贴贴图）描述需求，并支持上传多份参考附件（单文件 ≤ 10MB，最多 5 个）。
-- **滞后待办与二次确认移交**：团队标记为「滞后处理」的事项在客户端高亮为橙色待办；客户补齐材料后可继续编辑内容与截图，并通过二次确认弹窗一键「移交待处理」，过程自动记入审计日志。
-- **跨版本批注继承**：发布新版本后，可配置沿用上一版本的历史批注并标注来源版本，方便客户逐项复核。
-
-### 4. 团队处理台与内部协同（`admin.html`）
-- **宽屏双栏工作台**：左侧大图支持 `⌘+滚轮` 缩放、左键拖拽及**双击全屏灯箱**（保留原图标注矢量图形）；右侧采用「**回复客户** / **内部协同**」分段 Tab 切换，空间充裕、互不干扰。
-- **回复客户与三态流转**：支持指定必填「处理人」、填写客户可见答复，并在 `待处理` / `滞后处理` / `已完成` 三种状态间流转。
-- **内部协同（仅团队可见）**：提供团队共享富文本编辑器，支持文字与多张截图混排、单击图片快速调尺寸（`小 30%` / `中 60%` / `大 100%`）与双击放大，内容严格隔离、不会暴露给客户。
-
-### 5. 远程 MCP 集成与权限审计
-- **零脚本远程 MCP（`/mcp`）**：后台「个人账号」一键生成 API Token 并复制配置，Cursor / Antigravity / Claude Desktop 即可直接读取项目列表、拉取客户标注、推送新版本并创建分享。
-- **RBAC 权限与双审计日志**：内置系统管理员 / 子管理员 / 成员三级角色与项目成员授权；支持账号密码与邮箱验证码双模登录；完整记录客户「分享访问日志」与团队「系统操作日志」。
+**Prototype Hub** solves this end-to-end—from secure hosting and login-free visual annotation to IM/chat proxy logging, isolated internal collaboration, deferred todo closure, and automated AI iteration.
 
 ---
 
-## 30 秒快速启动
+## Key Modules
 
-### 方式一：Docker Compose（推荐）
+### 1. Project & Version Management (Dual-Track Publishing)
+- **SemVer Versioning**: Upload single-file HTML/ZIP prototypes via Web UI or push automatically via Remote MCP / CLI, tracking version labels, changelogs, Git branches, and commits.
+- **Live Switch & Tagging**: Tag versions (e.g., `Milestone`, `Approved`, `Internal`, `Demo`), toggle the active live version in one click, and archive read-only historical projects.
+
+### 2. Secure Sharing & Digested Email Alerts
+- **Granular Access Control**: Generate short share links with passcode protection (anti-brute-force lockout), view limits, hourly expiration, and dynamic anti-leakage watermarks; short codes are clearly displayed in the management table.
+- **Project-Level Member Access**: All members of a project can view and manage its share links instead of locking access solely to the creator.
+- **Configurable Digest Notifications**: Aggregate client annotations into periodic email digests (configurable interval, minimum `0.5h`) with flexible recipient scopes (all project members or specific recipients).
+
+### 3. Login-Free Client Visual Review (`review.html`)
+- **4-Color KPI Filter Dashboard**: Filter feedback at a glance across `All`, `Open`, `Deferred`, and `Resolved`.
+- **WYSIWYG Snapshot Annotation**: Freeze the current prototype screen to draw boxes, arrows, freehand strokes, text notes (resizable font & `Ctrl/Cmd+Enter` line breaks), and pins. Compact drawer cards display index, author, thumbnail, feedback, team reply, and action buttons.
+- **Rich Text & File Attachments**: Clients enter their name once (auto-remembered in browser `localStorage`), write formatted descriptions (bold, lists, highlights, inline pasted images), and upload up to 5 reference attachments (`≤ 10MB` each).
+- **Deferred Todos & Reopen Confirmation**: Items marked `Deferred` highlight in orange on the client side; once materials are ready, clients can edit their notes/screenshots and reopen the item into `Open` via a secondary confirmation modal (fully audited).
+- **Cross-Version Inheritance**: Carry forward unresolved annotations onto newer prototype versions with clear origin version badges.
+
+### 4. Team Triage Workspace, Proxy Entry & Internal Collaboration (`admin.html`)
+- **Widescreen Dual-Pane Dialog**: Left pane supports `⌘+Wheel` zoom, drag-to-pan, multi-image switching, and **double-click fullscreen lightbox** (preserving vector overlays); right pane features a segmented **`Reply to Client` / `Internal Collab`** tab switcher.
+- **IM / Chat Proxy Entry (`+ Proxy Entry`)**: For clients who prefer sending screenshots and messages directly in WeChat/IM, any project member can log feedback on their behalf—supporting `Ctrl/Cmd+V` pasting of up to **10 long chat screenshots**, rich text, attachments, and optional share-link association.
+- **Client Reply & 3-State Workflow**: Assign a required handler, write client-visible replies, and transition between `Open`, `Deferred`, and `Resolved`.
+- **Isolated Internal Collaboration**: A shared team-only rich-text document supporting mixed text and multiple screenshots (click to resize `30% / 60% / 100%`, double-click to enlarge)—completely invisible to clients.
+
+### 5. Remote MCP Integration & Audit Logs
+- **Zero-Script Remote MCP (`/mcp`)**: Generate an API token under `Account & Settings` and copy the ready-to-use JSON config for Cursor, Antigravity, or Claude Desktop to list projects, fetch annotations, publish versions, and manage shares.
+- **RBAC & Dual Audit Logs**: System Admin / Sub-Admin / Member roles, password & email-code login, plus separate client share access logs and internal system audit logs.
+
+---
+
+## 30-Second Quick Start
+
+### Option 1: Docker Compose (Recommended)
 
 ```bash
-cp .env.example .env   # 设置 HUB_ADMIN_PASSWORD 与 HUB_SECRET_KEY
+cp .env.example .env   # Configure HUB_ADMIN_PASSWORD and HUB_SECRET_KEY
 docker compose up -d --build
 ```
 
-### 方式二：本地 Python 直接运行
+### Option 2: Run Directly with Python
 
 ```bash
 HUB_ADMIN_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')"
-printf '管理员初始密码: %s\n' "$HUB_ADMIN_PASSWORD"
+printf 'Admin initial password: %s\n' "$HUB_ADMIN_PASSWORD"
 HUB_ADMIN_PASSWORD="$HUB_ADMIN_PASSWORD" python3 -B server.py
 ```
 
-启动后访问 [http://127.0.0.1:8800/admin](http://127.0.0.1:8800/admin)，使用 `admin` 和设置的初始密码登录（数据默认保存在 `data/`，版本升级自动无损增量迁移）。
+Open [http://127.0.0.1:8800/admin](http://127.0.0.1:8800/admin) and sign in with `admin` and your configured password (data is stored in `data/` with lossless schema auto-migration on upgrades).
 
 ---
 
-## 远程 MCP 集成（零本地脚本）
+## Remote MCP Integration (No Local Scripts Required)
 
-1. 登录后台进入 **账号与设置 → 个人账号 → AI 集成（MCP Server）**。
-2. 点击 **生成新 Token**，然后点击 **一键复制 MCP 配置**。
-3. 粘贴到你的 AI 编辑器 MCP 配置中即可使用：
+1. Sign in to Admin and go to **Settings → Profile → AI Integration (MCP Server)**.
+2. Click **Generate New Token**, then click **Copy MCP Config**.
+3. Paste into your AI editor's MCP configuration:
 
 ```json
 {
   "mcpServers": {
     "prototype-hub": {
-      "url": "https://你的域名/mcp",
+      "url": "https://your-domain.com/mcp",
       "headers": {
         "Authorization": "Bearer hub_xxxxxxxxxxxx"
       }
@@ -98,43 +101,44 @@ HUB_ADMIN_PASSWORD="$HUB_ADMIN_PASSWORD" python3 -B server.py
 
 ---
 
-## 界面预览
+## Screenshots
 
-### 1. 客户免登录可视化评审（4 色仪表盘 + 紧凑卡片）
-![客户在原型截图上框选和打点并填写反馈](docs/screenshots/customer-annotations.png)
+### 1. Client Visual Review (4-Color KPI Dashboard & Compact Cards)
+![Client visual annotation and feedback drawer](docs/screenshots/customer-annotations.png)
 
-### 2. 团队标注处理台（宽屏双栏 + 回复客户 / 内部协同 Tab）
-![团队处理台宽屏双栏与内部协同](docs/screenshots/admin-inspect.png)
+### 2. Team Triage Workspace (Widescreen Dual-Pane & Internal Collab)
+![Admin widescreen annotation inspect dialog](docs/screenshots/admin-inspect.png)
 
-### 3. 项目与版本管理（MCP / Web 双轨来源）
-![项目管理与版本历史](docs/screenshots/projects.png)
+### 3. Project & Version Management (Web / MCP)
+![Projects and version history](docs/screenshots/projects.png)
 
-### 4. 安全分享管理
-![分享管理](docs/screenshots/shares.png)
+### 4. Secure Share Management
+![Share link management](docs/screenshots/shares.png)
 
 ---
 
-## 部署与测试
+## Deployment, Roadmap & Testing
 
-- [部署指南](docs/deployment.md)：Docker Compose、离线打包、数据备份、HTTPS、frp 内网穿透与邮件通知配置。
-- 运行全量集成测试（使用临时目录与独立 SQLite 库，不影响现有数据）：
+- [Deployment Guide](docs/deployment.md): Docker Compose, offline image packaging, backups, HTTPS, `frp` tunneling, and SMTP alerts.
+- [Product Roadmap](docs/roadmap.md): Planned features including Markdown/Excel review export, one-click AI fix prompts, DOM element anchors, and fullscreen presentation mode.
+- Run the integration test suite (uses an isolated temporary directory and SQLite DB):
 
 ```bash
 python3 -B test_hub.py
 ```
 
-## 项目结构
+## Project Structure
 
-| 路径 | 内容 |
+| Path | Description |
 | --- | --- |
-| `server.py`、`hub/` | HTTP 服务、后台与分享路由、远程 MCP 端点、SQLite 增量迁移、邮件聚合通知 |
-| `admin.html`、`verify.html`、`review.html` | 管理后台、提取码验证和客户可视化评审页面 |
-| `vendor/` | 随项目分发的前端依赖及其许可证 |
-| `test_hub.py` | 集成测试套件 |
-| `docs/` | 部署指南与界面截图 |
+| `server.py`, `hub/` | HTTP server, admin/share routes, Remote MCP endpoint, SQLite migrations, email digest |
+| `admin.html`, `verify.html`, `review.html` | Admin console, passcode gate, and client visual review UI |
+| `vendor/` | Bundled frontend assets and licenses |
+| `test_hub.py` | End-to-end integration tests |
+| `docs/` | Deployment guide, roadmap, and screenshots |
 
-## 授权
+## License
 
-项目源码采用 [PolyForm Noncommercial License 1.0.0](LICENSE)。许可允许的非商用用途可免费使用，超出该许可范围的商业使用须联系项目权利人另行取得书面授权。
+The source code is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). Noncommercial uses permitted by the license are free; any commercial use beyond that scope requires written permission from the copyright holder.
 
-第三方前端组件沿用各自的许可证，见 [第三方声明](vendor/NOTICE.md)。
+Bundled third-party frontend components retain their respective licenses; see [vendor/NOTICE.md](vendor/NOTICE.md).
