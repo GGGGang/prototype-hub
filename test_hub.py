@@ -510,8 +510,13 @@ class HubTest(unittest.TestCase):
         self.assertIn(f"/api/annotations/{a3['id']}/inline/0", a3_admin["content_html"])
         with admin.open(Request(self.url + a3_admin["attachments"][0]["url"]), timeout=5) as att_resp2:
             self.assertEqual(att_resp2.read(), b"attachment-hello")
-        # 管理端代用户录入（微信多张聊天截图）并验证按 idx 读取与删除清理
-        a_proxy = self.request(admin, "/api/annotations", "POST", {
+        # 非项目成员代录返回 403；加入项目普通成员后无需负责人/管理员权限即可正常代用户录入
+        self.request(outsider, "/api/annotations", "POST", {
+            "project_id":pid,"author_name":"越权录入","content":"不应成功",
+        }, status=403)
+        outsider_uid = self.request(outsider, "/api/auth/me")[0]["user"]["id"]
+        self.request(admin, f"/api/projects/{pid}", "PUT", {"name":"标注项目","member_ids":[outsider_uid]})
+        a_proxy = self.request(outsider, "/api/annotations", "POST", {
             "project_id":pid,"share_id":s1["id"],"author_name":"李总（微信）",
             "content":"微信反馈两张长截图","snapshots":[tiny_png, tiny_png],
             "status":"deferred","reply_note":"待补充字段后处理",

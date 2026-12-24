@@ -1228,7 +1228,7 @@ class AdminRoutesMixin:
             if not project_id:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "请选择所属项目"})
                 return True
-            proj, _ = self._require_project_access(conn, user, project_id, manage=True)
+            proj, _ = self._require_project_access(conn, user, project_id, manage=False)
             if not proj:
                 return True
             if proj["is_archived"]:
