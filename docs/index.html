@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Prototype Hub · 零依赖私有原型托管与客户可视化评审平台</title>
+  <meta name="description" content="告别发压缩包与微信截图扯皮——内置远程 MCP Server 与 SQLite 的轻量级私有原型托管、客户免登录批注与团队内部协同平台。">
+  <style>
+    :root{
+      --primary:#165DFF;--primary-hover:#4080FF;--primary-soft:#EEF4FF;
+      --text-1:#1D2129;--text-2:#4E5969;--text-3:#86909C;
+      --bg-page:#F7F9FC;--bg-card:#FFFFFF;--border:#E5E6EB;
+      --ok:#00B42A;--warn:#FF7D00;--danger:#F53F3F;
+    }
+    *{box-sizing:border-box;margin:0;padding:0}
+    html{scroll-behavior:smooth}
+    body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",Arial,sans-serif;background:var(--bg-page);color:var(--text-1);line-height:1.6}
+    a{color:inherit;text-decoration:none}
+    .container{max-width:1160px;margin:0 auto;padding:0 24px}
+
+    /* 顶部导航 */
+    .nav{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.88);backdrop-filter:blur(10px);border-bottom:1px solid var(--border)}
+    .nav-inner{height:64px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+    .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px}
+    .logo{width:32px;height:32px;border-radius:8px;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;box-shadow:0 4px 12px rgba(22,93,255,.24)}
+    .nav-links{display:flex;align-items:center;gap:24px;font-size:14px;color:var(--text-2)}
+    .nav-links a:hover{color:var(--primary)}
+    .nav-actions{display:flex;align-items:center;gap:10px}
+    .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 16px;border-radius:8px;font-size:13.5px;font-weight:500;border:1px solid var(--border);background:#fff;color:var(--text-1);cursor:pointer;transition:all .15s}
+    .btn:hover{border-color:var(--primary);color:var(--primary)}
+    .btn.primary{background:var(--primary);border-color:var(--primary);color:#fff;box-shadow:0 6px 16px rgba(22,93,255,.2)}
+    .btn.primary:hover{background:var(--primary-hover);color:#fff}
+
+    /* Hero */
+    .hero{padding:68px 0 52px;background:radial-gradient(circle at 70% 10%,#DCE8FF 0%,rgba(247,249,252,0) 55%)}
+    .hero-badge{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:var(--primary-soft);color:var(--primary);font-size:13px;font-weight:600;border:1px solid #C5D9FF;margin-bottom:20px}
+    .hero h1{font-size:clamp(30px,4.4vw,48px);font-weight:800;line-height:1.22;letter-spacing:-.5px;max-width:860px}
+    .hero h1 span{color:var(--primary)}
+    .hero p{margin-top:18px;font-size:17px;color:var(--text-2);max-width:740px;line-height:1.7}
+    .hero-cta{margin-top:28px;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+    .flow-bar{margin-top:36px;display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+    .flow-step{background:#fff;border:1px solid var(--border);border-radius:10px;padding:12px 14px;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.03)}
+    .flow-step strong{display:block;color:var(--primary);font-size:12px;margin-bottom:3px}
+
+    /* 通用 Section */
+    section{padding:56px 0}
+    .sec-head{margin-bottom:28px}
+    .sec-head h2{font-size:28px;font-weight:800;margin-bottom:8px}
+    .sec-head p{color:var(--text-2);font-size:15px}
+
+    /* 痛点对比 */
+    .grid-2{display:grid;grid-template-columns:repeat(2,1fr);gap:18px}
+    .grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+    .card{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:22px 24px;box-shadow:0 4px 16px rgba(15,23,42,.03)}
+    .pain-tag{display:inline-block;font-size:12px;font-weight:600;padding:3px 9px;border-radius:6px;margin-bottom:10px}
+    .pain-old{background:#FFF2F0;color:#CF1322}
+    .pain-new{background:#E8FFEA;color:#007A1C}
+    .card h3{font-size:17px;margin-bottom:8px}
+    .card p,.card li{font-size:14px;color:var(--text-2);line-height:1.7}
+    .card ul{padding-left:18px}
+
+    /* 截图画廊 */
+    .shot-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+    .shot-tab{padding:8px 16px;border-radius:8px;border:1px solid var(--border);background:#fff;font-size:13.5px;color:var(--text-2);cursor:pointer;font-weight:500}
+    .shot-tab.active{background:var(--primary);color:#fff;border-color:var(--primary)}
+    .shot-stage{background:#fff;border:1px solid var(--border);border-radius:14px;padding:14px;box-shadow:0 12px 32px rgba(22,93,255,.08)}
+    .shot-stage img{width:100%;height:auto;border-radius:8px;border:1px solid var(--border);display:block;cursor:zoom-in}
+    .shot-cap{margin-top:10px;font-size:13.5px;color:var(--text-2);display:flex;justify-content:space-between;align-items:center;gap:12px}
+
+    /* 代码部署块 */
+    .code-panel{background:#1D2129;color:#E5E6EB;border-radius:12px;padding:20px 22px;position:relative;overflow-x:auto}
+    .code-panel pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;line-height:1.65;margin:0}
+    .copy-btn{position:absolute;right:14px;top:14px;padding:5px 12px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;font-size:12px;cursor:pointer}
+    .copy-btn:hover{background:rgba(255,255,255,.18)}
+
+    /* Footer */
+    footer{border-top:1px solid var(--border);background:#fff;padding:28px 0;font-size:13px;color:var(--text-3)}
+    .foot-inner{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
+
+    /* Lightbox */
+    .lightbox{position:fixed;inset:0;z-index:100;background:rgba(15,23,42,.85);display:none;align-items:center;justify-content:center;padding:24px;cursor:zoom-out}
+    .lightbox.open{display:flex}
+    .lightbox img{max-width:95vw;max-height:92vh;border-radius:8px;box-shadow:0 16px 40px rgba(0,0,0,.4)}
+
+    @media (max-width:860px){
+      .nav-links{display:none}
+      .flow-bar,.grid-2,.grid-3{grid-template-columns:1fr}
+    }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a class="brand" href="#">
+        <span class="logo">P</span>
+        <span>Prototype Hub</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#pains" data-i18n="nav_pains">痛点对比</a>
+        <a href="#features" data-i18n="nav_features">核心模块</a>
+        <a href="#preview" data-i18n="nav_preview">界面预览</a>
+        <a href="#deploy" data-i18n="nav_deploy">快速部署</a>
+      </nav>
+      <div class="nav-actions">
+        <button type="button" class="btn" id="lang-toggle">EN</button>
+        <a class="btn" href="https://gitee.com/zhu-qigang/prototype-hub" target="_blank" rel="noopener">Gitee</a>
+        <a class="btn primary" href="https://github.com/GGGGang/prototype-hub" target="_blank" rel="noopener">GitHub ★</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container">
+        <div class="hero-badge" data-i18n="badge">⚡ 零第三方依赖 · Python + SQLite · 单容器约 126MB</div>
+        <h1 data-i18n="hero_title">告别发压缩包与微信截图扯皮，<br><span>一站式私有原型托管与评审闭环</span></h1>
+        <p data-i18n="hero_desc">Prototype Hub 内置远程 MCP Server（/mcp）与 SQLite 存储，彻底打通「AI/Web 发布原型 → 安全短链分享 → 客户免登录富文本批注 → 内部协同隔离 → AI 拉取反馈自动修改」全链路。</p>
+        <div class="hero-cta">
+          <a class="btn primary" href="#deploy" data-i18n="cta_deploy">30 秒 Docker 启动</a>
+          <a class="btn" href="https://github.com/GGGGang/prototype-hub" target="_blank" rel="noopener" data-i18n="cta_star">前往 GitHub 点 Star</a>
+          <a class="btn" href="#preview" data-i18n="cta_preview">查看功能截图</a>
+        </div>
+        <div class="flow-bar">
+          <div class="flow-step"><strong>STEP 01</strong><span data-i18n="f1">Web / 远程 MCP 发布版本</span></div>
+          <div class="flow-step"><strong>STEP 02</strong><span data-i18n="f2">提取码 + 动态水印安全分享</span></div>
+          <div class="flow-step"><strong>STEP 03</strong><span data-i18n="f3">客户免登录框选 / 传附件</span></div>
+          <div class="flow-step"><strong>STEP 04</strong><span data-i18n="f4">滞后待办 &amp; 内部协同隔离</span></div>
+          <div class="flow-step"><strong>STEP 05</strong><span data-i18n="f5">AI 拉取批注自动改原型</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="pains">
+      <div class="container">
+        <div class="sec-head">
+          <h2 data-i18n="pains_h">为什么需要 Prototype Hub？</h2>
+          <p data-i18n="pains_p">专为产品经理、TPM 与 AI 原型开发者打造，解决真实交付中的四大沟通痛点。</p>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <span class="pain-tag pain-old" data-i18n="old_tag">传统交付痛点</span>
+            <h3 data-i18n="old_h">发压缩包 + 微信半张截图扯皮</h3>
+            <ul>
+              <li data-i18n="old_1">HTML 发群里打开常缺资源，版本迭代后分不清哪一版是定稿</li>
+              <li data-i18n="old_2">客户截半张图说“改一下”，研发找不到页面与历史上下文</li>
+              <li data-i18n="old_3">“等资料下周补”的滞后需求散落在聊天记录里极易遗漏</li>
+              <li data-i18n="old_4">团队内部技术讨论怕误发给客户，只能切来切去记录</li>
+            </ul>
+          </div>
+          <div class="card" style="border-color:#C5D9FF">
+            <span class="pain-tag pain-new" data-i18n="new_tag">Prototype Hub 方案</span>
+            <h3 data-i18n="new_h">全链路可追溯 + 内部外部严格隔离</h3>
+            <ul>
+              <li data-i18n="new_1">SemVer 版本管理 + 一键切换线上版，历史批注跨版本继承</li>
+              <li data-i18n="new_2">客户免登录定格画框、写富文本、传附件，还支持微信长截图代录</li>
+              <li data-i18n="new_3">橙色「滞后待办」清晰挂起，客户补齐资料后可二次确认移交</li>
+              <li data-i18n="new_4">后台「回复客户 / 内部协同」双 Tab 隔离，内部图文讨论客户不可见</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" style="background:#fff;border-top:1px solid var(--border);border-bottom:1px solid var(--border)">
+      <div class="container">
+        <div class="sec-head">
+          <h2 data-i18n="feat_h">核心功能模块</h2>
+          <p data-i18n="feat_p">开箱即用，全量功能均已通过自动化集成测试并支持历史数据无损迁移。</p>
+        </div>
+        <div class="grid-3">
+          <div class="card">
+            <h3 data-i18n="m1_h">🎯 客户免登录可视化评审</h3>
+            <p data-i18n="m1_p">顶部 4 色仪表盘统计（全部/待处理/滞后待办/已完成），支持画框/箭头/文字、富文本编辑、多附件上传与自动记住提交人。</p>
+          </div>
+          <div class="card">
+            <h3 data-i18n="m2_h">💬 团队协同与微信代录</h3>
+            <p data-i18n="m2_p">宽屏双栏处理台，左侧大图缩放与全屏灯箱；项目普通成员即可「+ 代用户录入」并直接 Ctrl+V 连贴多张微信长截图。</p>
+          </div>
+          <div class="card">
+            <h3 data-i18n="m3_h">🤖 零脚本远程 MCP 集成</h3>
+            <p data-i18n="m3_p">内置 /mcp HTTP 服务，在后台生成 Token 后直接配置进 Cursor / Antigravity / Claude，AI 推送原型与拉取反馈一步到位。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="preview">
+      <div class="container">
+        <div class="sec-head">
+          <h2 data-i18n="prev_h">界面实景预览</h2>
+          <p data-i18n="prev_p">点击下方标签切换核心页面（均为脱敏示例数据，点击图片可放大）。</p>
+        </div>
+        <div class="shot-tabs">
+          <button type="button" class="shot-tab active" data-shot="screenshots/customer-annotations.png" data-cap="客户评审页：4 色仪表盘筛选、矢量批注缩略图、富文本与多附件下载">客户可视化评审</button>
+          <button type="button" class="shot-tab" data-shot="screenshots/admin-inspect.png" data-cap="团队处理台：宽屏双栏布局，左侧截图缩放/全屏，右侧回复客户与内部协同分段切换">团队标注处理台</button>
+          <button type="button" class="shot-tab" data-shot="screenshots/projects.png" data-cap="项目管理：SemVer 语义化版本管理、线上版本一键切换与归档保护">项目与版本管理</button>
+          <button type="button" class="shot-tab" data-shot="screenshots/shares.png" data-cap="分享管理：展示分享短码、提取码校验、动态防泄密水印与自定义邮件聚合周期">安全分享管理</button>
+        </div>
+        <div class="shot-stage">
+          <img id="shot-img" src="screenshots/customer-annotations.png" alt="Prototype Hub Screenshot">
+          <div class="shot-cap">
+            <span id="shot-cap-text">客户评审页：4 色仪表盘筛选、矢量批注缩略图、富文本与多附件下载</span>
+            <span style="color:var(--text-3);font-size:12px">点击图片放大查看</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="deploy" style="background:#fff;border-top:1px solid var(--border)">
+      <div class="container">
+        <div class="sec-head">
+          <h2 data-i18n="dep_h">30 秒私有化部署</h2>
+          <p data-i18n="dep_p">单容器零外部依赖，数据持久化在本地 data/ 目录，版本升级自动无损迁移。</p>
+        </div>
+        <div class="grid-2">
+          <div>
+            <h3 style="font-size:15px;margin-bottom:10px" data-i18n="dep_docker">方式一：Docker Compose 一键启动</h3>
+            <div class="code-panel">
+              <button type="button" class="copy-btn" data-copy="git clone https://github.com/GGGGang/prototype-hub.git&#10;cd prototype-hub&#10;cp .env.example .env&#10;docker compose up -d --build">复制</button>
+              <pre>git clone https://github.com/GGGGang/prototype-hub.git
+cd prototype-hub
+cp .env.example .env
+docker compose up -d --build</pre>
+            </div>
+          </div>
+          <div>
+            <h3 style="font-size:15px;margin-bottom:10px" data-i18n="dep_mcp">远程 MCP 配置示例（Cursor / Antigravity）</h3>
+            <div class="code-panel">
+              <button type="button" class="copy-btn" data-copy='{"mcpServers":{"prototype-hub":{"url":"https://your-domain.com/mcp","headers":{"Authorization":"Bearer hub_xxxxxxxxxxxx"}}}}'>复制</button>
+              <pre>{
+  "mcpServers": {
+    "prototype-hub": {
+      "url": "https://your-domain.com/mcp",
+      "headers": {
+        "Authorization": "Bearer hub_xxxxxxxxxxxx"
+      }
+    }
+  }
+}</pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container foot-inner">
+      <span>Prototype Hub · PolyForm Noncommercial License 1.0.0</span>
+      <div style="display:flex;gap:16px">
+        <a href="https://github.com/GGGGang/prototype-hub" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://gitee.com/zhu-qigang/prototype-hub" target="_blank" rel="noopener">Gitee</a>
+        <a href="https://github.com/GGGGang/prototype-hub/blob/main/docs/roadmap.md" target="_blank" rel="noopener">Roadmap</a>
+      </div>
+    </div>
+  </footer>
+
+  <div class="lightbox" id="lightbox"><img id="lb-img" src="" alt=""></div>
+
+  <script>
+    const tabs = document.querySelectorAll('.shot-tab');
+    const shotImg = document.getElementById('shot-img');
+    const shotCap = document.getElementById('shot-cap-text');
+    tabs.forEach(t => t.addEventListener('click', () => {
+      tabs.forEach(x => x.classList.remove('active'));
+      t.classList.add('active');
+      shotImg.src = t.dataset.shot;
+      shotCap.textContent = t.dataset.cap;
+    }));
+    const lb = document.getElementById('lightbox');
+    const lbImg = document.getElementById('lb-img');
+    shotImg.addEventListener('click', () => { lbImg.src = shotImg.src; lb.classList.add('open'); });
+    lb.addEventListener('click', () => lb.classList.remove('open'));
+
+    document.querySelectorAll('.copy-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(btn.dataset.copy);
+          const old = btn.textContent;
+          btn.textContent = '已复制 ✓';
+          setTimeout(() => btn.textContent = old, 1600);
+        } catch {}
+      });
+    });
+
+    const i18n = {
+      en: {
+        nav_pains: 'Pain Points', nav_features: 'Modules', nav_preview: 'Screenshots', nav_deploy: 'Deploy',
+        badge: '⚡ Zero Dependencies · Python + SQLite · ~126MB Container',
+        hero_title: 'Stop Sending ZIPs & Messy Screenshots,<br><span>Self-Hosted Prototype Review & AI Loop</span>',
+        hero_desc: 'Prototype Hub ships with a built-in Remote MCP Server (/mcp) and SQLite, connecting Web/AI publishing, secure share links, login-free client annotations, isolated team collaboration, and AI-driven iteration.',
+        cta_deploy: '30s Docker Quick Start', cta_star: 'Star on GitHub', cta_preview: 'View Screenshots',
+        f1: 'Publish via Web / MCP', f2: 'Passcode & Watermark', f3: 'Login-free Annotation', f4: 'Deferred & Internal Tab', f5: 'AI Pulls & Iterates',
+        pains_h: 'Why Prototype Hub?', pains_p: 'Built for PMs, TPMs, and AI prototype builders to eliminate messy review loops.',
+        old_tag: 'Before', old_h: 'ZIP Archives + Scattered Chat Screenshots',
+        old_1: 'Broken local HTML assets and confusion over which version is latest',
+        old_2: 'Half-cropped chat screenshots with zero page or version context',
+        old_3: '"Hold until final data" requests lost inside long chat histories',
+        old_4: 'Risk of leaking internal engineering discussions to external clients',
+        new_tag: 'With Prototype Hub', new_h: 'Traceable Closure & Strict Isolation',
+        new_1: 'SemVer history, one-click live switch, and cross-version inheritance',
+        new_2: 'Client rich-text, attachments & proxy entry for multi-image chat screenshots',
+        new_3: 'Orange "Deferred" status with audited client reopen confirmation',
+        new_4: 'Dual-tab Admin workspace keeps internal team notes invisible to clients',
+        feat_h: 'Core Modules', feat_p: 'Ready out-of-the-box with automatic lossless SQLite schema migration.',
+        m1_h: '🎯 Visual Client Review', m1_p: '4-color KPI filters, vector markup, rich-text descriptions, multi-file attachments, and auto-remembered author name.',
+        m2_h: '💬 Internal Collab & Proxy Entry', m2_p: 'Widescreen dual-pane dialog with fullscreen lightbox; project members can paste up to 10 chat screenshots on behalf of clients.',
+        m3_h: '🤖 Zero-Script Remote MCP', m3_p: 'Generate an API token and connect Cursor / Antigravity / Claude directly to /mcp with zero local scripts.',
+        prev_h: 'UI Preview', prev_p: 'Click tabs to switch views (all screenshots use anonymized demo data).',
+        dep_h: '30-Second Self-Hosting', dep_p: 'Single container with zero external runtime dependencies.',
+        dep_docker: 'Option 1: Docker Compose', dep_mcp: 'Remote MCP Config (Cursor / Antigravity)'
+      }
+    };
+    const zhDefaults = {};
+    document.querySelectorAll('[data-i18n]').forEach(el => { zhDefaults[el.dataset.i18n] = el.innerHTML; });
+    let curLang = 'zh';
+    document.getElementById('lang-toggle').addEventListener('click', function() {
+      curLang = curLang === 'zh' ? 'en' : 'zh';
+      this.textContent = curLang === 'zh' ? 'EN' : '中文';
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const k = el.dataset.i18n;
+        el.innerHTML = curLang === 'en' ? (i18n.en[k] || zhDefaults[k]) : zhDefaults[k];
+      });
+    });
+  </script>
+</body>
+</html>
