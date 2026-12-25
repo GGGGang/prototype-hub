@@ -116,8 +116,8 @@ HUB_ADMIN_PASSWORD="$HUB_ADMIN_PASSWORD" python3 -B server.py
 ### 2. 客户免登录可视化评审（5 态仪表盘 + 搜索）
 ![客户在原型截图上框选和打点并填写反馈](docs/screenshots/customer-annotations.png)
 
-### 3. 团队标注处理台（宽屏双栏 + 回复客户 / 内部协同）
-![团队处理台宽屏双栏与内部协同](docs/screenshots/admin-inspect.png)
+### 3. 团队标注工作台（5 态流转 + 内部分类 + 分类明细展示）
+![团队标注工作台（5种状态与内部分类）](docs/screenshots/admin-inspect.png)
 
 ### 4. 项目与版本管理（可折叠侧边栏 + MCP / Web 双轨来源）
 ![项目管理与版本历史](docs/screenshots/projects.png)

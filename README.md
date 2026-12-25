@@ -103,8 +103,8 @@ Open [http://127.0.0.1:8800/admin](http://127.0.0.1:8800/admin) and sign in with
 ### 2. Client Visual Review (5-State Dashboard & Search)
 ![Client visual annotation and feedback drawer](docs/screenshots/customer-annotations.png)
 
-### 3. Team Triage Workspace (Widescreen Dual-Pane & Internal Collab)
-![Admin widescreen annotation inspect dialog](docs/screenshots/admin-inspect.png)
+### 3. Team Triage Workspace (5-State Workflow & Internal Categories)
+![Team triage workspace with statuses and internal categories](docs/screenshots/admin-inspect.png)
 
 ### 4. Project & Version Management (Collapsible Sidebar & Dual-Track Publishing)
 ![Projects and version history](docs/screenshots/projects.png)

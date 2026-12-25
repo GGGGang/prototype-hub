@@ -12,26 +12,28 @@ from . import config as cfg
 from . import db as db_mod
 
 
-def render_email_html(title: str, subtitle: str, body_html: str, footer_note: str = "此邮件由原型分享平台自动发送，请勿直接回复。") -> str:
+def render_email_html(title: str, subtitle: str, body_html: str, footer_note: str = "此邮件由标点（MarkDot）自动发送，请勿直接回复。") -> str:
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;padding:24px 12px;background:#F7F8FA;font-family:Inter,-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;color:#1D2129">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:540px;margin:0 auto;background:#FFFFFF;border:1px solid #E5E6EB;border-radius:8px;overflow:hidden">
+<body style="margin:0;padding:28px 12px;background-color:#F2F4F8;font-family:Inter,-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;color:#1D2129;-webkit-font-smoothing:antialiased">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background-color:#FFFFFF;border:1px solid #E5E6EB;border-radius:12px;overflow:hidden;box-shadow:0 4px 16px rgba(15,23,42,.06)">
     <tr>
-      <td style="padding:18px 24px;background:#165DFF;color:#FFFFFF">
-        <div style="font-size:13px;opacity:.9;letter-spacing:.02em">原型分享平台</div>
-        <div style="font-size:18px;font-weight:600;margin-top:4px">{html.escape(title)}</div>
-        {f'<div style="font-size:12px;opacity:.88;margin-top:2px">{html.escape(subtitle)}</div>' if subtitle else ''}
+      <td style="padding:22px 28px;background-color:#165DFF;background-image:linear-gradient(135deg,#165DFF 0%,#3730A3 100%);color:#FFFFFF">
+        <div style="font-size:13px;font-weight:600;letter-spacing:.03em;opacity:.95">
+          <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background-color:#7BF1A8;margin-right:7px;vertical-align:middle"></span>标点<span style="font-weight:400;opacity:.78;margin-left:6px;font-size:12px">MarkDot</span>
+        </div>
+        <div style="font-size:20px;font-weight:700;margin-top:10px;line-height:1.35">{html.escape(title)}</div>
+        {f'<div style="font-size:13px;opacity:.86;margin-top:4px;line-height:1.45">{html.escape(subtitle)}</div>' if subtitle else ''}
       </td>
     </tr>
     <tr>
-      <td style="padding:24px;font-size:14px;line-height:1.7;color:#4E5969">
+      <td style="padding:26px 28px;font-size:14px;line-height:1.7;color:#4E5969">
         {body_html}
       </td>
     </tr>
     <tr>
-      <td style="padding:14px 24px;background:#F2F3F5;border-top:1px solid #E5E6EB;font-size:12px;color:#86909C">
+      <td style="padding:14px 28px;background-color:#F7F8FA;border-top:1px solid #E5E6EB;font-size:12px;color:#86909C;text-align:center">
         {html.escape(footer_note)}
       </td>
     </tr>
@@ -49,7 +51,7 @@ def send_email_async(smtp_cfg: dict, to_addrs: list, subject: str, body: str, ht
             msg = EmailMessage()
             msg["Subject"] = subject
             raw_from = (smtp_cfg.get("from_addr") or smtp_cfg.get("username") or "").strip()
-            msg["From"] = raw_from if "<" in raw_from else formataddr(("原型分享平台", raw_from))
+            msg["From"] = raw_from if "<" in raw_from else formataddr(("标点", raw_from))
             msg["To"] = ", ".join(to_addrs)
             msg.set_content(body)
             if html_body:
@@ -147,7 +149,7 @@ class AnnotationDigestQueue:
                 return
             ver_tag = share["version_label"] or (f"#{share['rev_num']}" if share["rev_num"] else "线上版")
             count = len(items)
-            subject = f"[原型分享平台] 收到 {count} 条客户原型标注 - 《{share['project_name']}》 {ver_tag}"
+            subject = f"[标点] 收到 {count} 条客户标注 - 《{share['project_name']}》 {ver_tag}"
             admin_url = f"{base_url}/admin" if base_url else ""
             plain_lines = [
                 f"项目《{share['project_name']}》({ver_tag}) 收到来自「{share['recipient']}」的 {count} 条新原型标注：",
@@ -172,8 +174,8 @@ class AnnotationDigestQueue:
             if admin_url:
                 plain_lines.extend(["", f"前往后台定位查看：{admin_url}"])
             btn_html = (
-                f'<div style="margin:16px 0 4px;text-align:center"><a href="{html.escape(admin_url)}" '
-                f'style="display:inline-block;padding:10px 24px;background:#165DFF;color:#FFFFFF;text-decoration:none;border-radius:6px;font-weight:500;font-size:14px">前往后台查看标注</a></div>'
+                f'<div style="margin:18px 0 4px;text-align:center"><a href="{html.escape(admin_url)}" '
+                f'style="display:inline-block;padding:11px 28px;background-color:#165DFF;color:#FFFFFF;text-decoration:none;border-radius:8px;font-weight:600;font-size:14px">前往标点查看标注</a></div>'
                 if admin_url else ""
             )
             body_html = (
@@ -232,9 +234,23 @@ def send_share_visit_notify(conn: sqlite3.Connection, share_d: dict, ip: str, ua
     )
     if not targets:
         return
+    ts = cfg.now_str()
+    visit_html = render_email_html(
+        "收到新的原型访问",
+        f"{share_d['project_name']}",
+        f"""<p style="margin:0 0 14px">客户 <strong>{html.escape(str(share_d['recipient']))}</strong> 刚刚打开了您的原型分享链接：</p>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F7F8FA;border:1px solid #E5E6EB;border-radius:8px;font-size:13px">
+          <tr><td style="padding:10px 14px;color:#86909C;width:82px;border-bottom:1px solid #E5E6EB">项目名称</td><td style="padding:10px 14px;color:#1D2129;font-weight:600;border-bottom:1px solid #E5E6EB">{html.escape(str(share_d['project_name']))}</td></tr>
+          <tr><td style="padding:10px 14px;color:#86909C;border-bottom:1px solid #E5E6EB">访问客户</td><td style="padding:10px 14px;color:#1D2129;border-bottom:1px solid #E5E6EB">{html.escape(str(share_d['recipient']))}</td></tr>
+          <tr><td style="padding:10px 14px;color:#86909C;border-bottom:1px solid #E5E6EB">访问时间</td><td style="padding:10px 14px;color:#1D2129;border-bottom:1px solid #E5E6EB">{html.escape(ts)}</td></tr>
+          <tr><td style="padding:10px 14px;color:#86909C;border-bottom:1px solid #E5E6EB">来源 IP</td><td style="padding:10px 14px;color:#1D2129;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;border-bottom:1px solid #E5E6EB">{html.escape(str(ip))}</td></tr>
+          <tr><td style="padding:10px 14px;color:#86909C">访问设备</td><td style="padding:10px 14px;color:#4E5969;word-break:break-all">{html.escape(str(ua))}</td></tr>
+        </table>""",
+    )
     send_email_async(
         smtp_cfg,
         targets,
-        f"[原型访问提醒] {share_d['recipient']} 访问了《{share_d['project_name']}》",
-        f"接收人：{share_d['recipient']}\n项目：{share_d['project_name']}\n时间：{cfg.now_str()}\nIP：{ip}\n设备：{ua}\n",
+        f"[标点] {share_d['recipient']} 访问了《{share_d['project_name']}》",
+        f"接收人：{share_d['recipient']}\n项目：{share_d['project_name']}\n时间：{ts}\nIP：{ip}\n设备：{ua}\n",
+        html_body=visit_html,
     )

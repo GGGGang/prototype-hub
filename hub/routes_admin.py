@@ -281,13 +281,13 @@ class AdminRoutesMixin:
                 code_html = render_email_html(
                     "登录安全验证码",
                     "请勿向任何人泄露您的验证码",
-                    f"""<p style="margin:0 0 12px">您好，您正在登录 <strong>原型分享平台</strong>，请在页面中输入以下 6 位验证码：</p>
-                    <div style="margin:16px 0;padding:18px;background:#E8F3FF;border:1px dashed #94BFFF;border-radius:8px;text-align:center">
+                    f"""<p style="margin:0 0 12px">您好，您正在登录 <strong>标点（MarkDot）</strong>，请在页面中输入以下 6 位验证码：</p>
+                    <div style="margin:18px 0;padding:20px;background-color:#EEF4FF;border:1px dashed #94BFFF;border-radius:10px;text-align:center">
                       <span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:32px;font-weight:700;letter-spacing:8px;color:#165DFF">{html.escape(code)}</span>
                     </div>
                     <p style="margin:0;font-size:13px;color:#86909C">验证码 <strong>10 分钟</strong> 内有效。如非本人操作，请忽略此邮件并及时检查账号安全。</p>""",
                 )
-                mail_mod.send_email_async(smtp_cfg, [user["email"]], "[原型分享平台] 登录验证码", f"验证码：{code}，10 分钟内有效。", html_body=code_html)
+                mail_mod.send_email_async(smtp_cfg, [user["email"]], "[标点] 登录验证码", f"验证码：{code}，10 分钟内有效。", html_body=code_html)
             else:
                 conn.rollback()
         self._send_json(HTTPStatus.OK, {"ok":True, "retryAfter":LOGIN_CODE_COOLDOWN})
@@ -1549,7 +1549,17 @@ class AdminRoutesMixin:
             if not smtp_cfg.get("enabled") or not smtp_cfg.get("host"):
                 self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "请先保存 SMTP 服务器配置"})
                 return True
-            mail_mod.send_email_async(smtp_cfg, [to_addr], "[Prototype Hub] 邮件提醒测试", f"测试邮件发送成功！发送时间：{now_str()}")
+            sent_at = now_str()
+            test_html = render_email_html(
+                "SMTP 邮件配置测试成功",
+                "标点（MarkDot）通知通道已就绪",
+                f"""<p style="margin:0 0 14px">恭喜！当您收到这封邮件时，说明您的 SMTP 发信配置已正常工作，后续登录验证码、原型访问与客户标注提醒均可通过该通道发出。</p>
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F7F8FA;border:1px solid #E5E6EB;border-radius:8px;font-size:13px">
+                  <tr><td style="padding:10px 14px;color:#86909C;width:82px;border-bottom:1px solid #E5E6EB">收件邮箱</td><td style="padding:10px 14px;color:#1D2129;border-bottom:1px solid #E5E6EB">{html.escape(to_addr)}</td></tr>
+                  <tr><td style="padding:10px 14px;color:#86909C">发送时间</td><td style="padding:10px 14px;color:#1D2129">{html.escape(sent_at)}</td></tr>
+                </table>""",
+            )
+            mail_mod.send_email_async(smtp_cfg, [to_addr], "[标点] 邮件提醒测试", f"标点（MarkDot）测试邮件发送成功！发送时间：{sent_at}", html_body=test_html)
             self._send_json(HTTPStatus.OK, {"ok": True, "message": f"已触发测试邮件至 {to_addr}"})
             return True
 
@@ -2138,7 +2148,7 @@ class AdminRoutesMixin:
                     default_pwd = sys_cfg["default_password"]
                     mail_body = (
                         f"您好 {fresh['display_name']}：\n\n"
-                        f"您的原型分享平台账号已激活，请使用以下信息登录：\n"
+                        f"您的标点（MarkDot）账号已激活，请使用以下信息登录：\n"
                         f"系统地址：{login_url}\n"
                         f"登录账号：{fresh['username']}\n"
                         f"默认密码：{default_pwd}\n\n"
@@ -2146,7 +2156,7 @@ class AdminRoutesMixin:
                     )
                     mail_html = render_email_html(
                         "账号已激活",
-                        "欢迎加入原型分享平台",
+                        "欢迎使用标点（MarkDot）",
                         f"""<p style="margin:0 0 14px">您好，<strong>{html.escape(fresh['display_name'])}</strong>！您的平台账号已激活，请使用以下信息登录：</p>
                         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#F7F8FA;border:1px solid #E5E6EB;border-radius:6px;margin:0 0 18px;font-size:13px">
                           <tr><td style="padding:10px 14px;color:#86909C;width:88px;border-bottom:1px solid #E5E6EB">系统地址</td><td style="padding:10px 14px;border-bottom:1px solid #E5E6EB"><a href="{html.escape(login_url)}" style="color:#165DFF;text-decoration:none;word-break:break-all">{html.escape(login_url)}</a></td></tr>
@@ -2154,11 +2164,11 @@ class AdminRoutesMixin:
                           <tr><td style="padding:10px 14px;color:#86909C">默认密码</td><td style="padding:10px 14px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:600;color:#165DFF">{html.escape(default_pwd)}</td></tr>
                         </table>
                         <div style="margin:0 0 16px;text-align:center">
-                          <a href="{html.escape(login_url)}" style="display:inline-block;padding:10px 24px;background:#165DFF;color:#FFFFFF;text-decoration:none;border-radius:6px;font-weight:500;font-size:14px">立即登录平台</a>
+                          <a href="{html.escape(login_url)}" style="display:inline-block;padding:11px 28px;background-color:#165DFF;color:#FFFFFF;text-decoration:none;border-radius:8px;font-weight:600;font-size:14px">立即登录标点</a>
                         </div>
                         <p style="margin:0;font-size:12px;color:#86909C">安全提示：首次使用默认密码登录后，系统将引导您修改为个人新密码。</p>""",
                     )
-                    mail_mod.send_email_async(smtp_cfg, [fresh["email"]], "[原型分享平台] 账号激活通知", mail_body, html_body=mail_html)
+                    mail_mod.send_email_async(smtp_cfg, [fresh["email"]], "[标点] 账号激活通知", mail_body, html_body=mail_html)
             if body.get("use_default_password") and body.get("send_reset_email", True):
                 fresh = conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
                 smtp_cfg = get_smtp_config(conn)
@@ -2167,7 +2177,7 @@ class AdminRoutesMixin:
                     default_pwd = sys_cfg["default_password"]
                     mail_body = (
                         f"您好 {fresh['display_name']}：\n\n"
-                        f"系统管理员已将您的原型分享平台登录密码重置为系统默认密码，请使用以下信息登录：\n"
+                        f"系统管理员已将您的标点（MarkDot）登录密码重置为系统默认密码，请使用以下信息登录：\n"
                         f"系统地址：{login_url}\n"
                         f"登录账号：{fresh['username']}\n"
                         f"默认密码：{default_pwd}\n\n"
@@ -2183,11 +2193,11 @@ class AdminRoutesMixin:
                           <tr><td style="padding:10px 14px;color:#86909C">默认密码</td><td style="padding:10px 14px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:600;color:#165DFF">{html.escape(default_pwd)}</td></tr>
                         </table>
                         <div style="margin:0 0 16px;text-align:center">
-                          <a href="{html.escape(login_url)}" style="display:inline-block;padding:10px 24px;background:#165DFF;color:#FFFFFF;text-decoration:none;border-radius:6px;font-weight:500;font-size:14px">立即登录平台</a>
+                          <a href="{html.escape(login_url)}" style="display:inline-block;padding:11px 28px;background-color:#165DFF;color:#FFFFFF;text-decoration:none;border-radius:8px;font-weight:600;font-size:14px">立即登录标点</a>
                         </div>
                         <p style="margin:0;font-size:12px;color:#86909C">安全提示：使用默认密码登录后，系统将引导您修改为个人新密码。</p>""",
                     )
-                    mail_mod.send_email_async(smtp_cfg, [fresh["email"]], "[原型分享平台] 密码重置通知", mail_body, html_body=mail_html)
+                    mail_mod.send_email_async(smtp_cfg, [fresh["email"]], "[标点] 密码重置通知", mail_body, html_body=mail_html)
             self._send_json(HTTPStatus.OK, {"ok": True})
             return True
 
