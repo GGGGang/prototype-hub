@@ -6,3 +6,10 @@
 __pycache__/
 *.py[cod]
 .DS_Store
+/keys/
+*.key
+*.pem
+*.lic
+/AGENTS.md
+/PROJECT_HANDOFF.md
+/Prototype Hub Docker 离线更新手册.md
