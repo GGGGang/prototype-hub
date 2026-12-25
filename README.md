@@ -1,6 +1,6 @@
-# Prototype Hub
+# MarkDot (标点 · Prototype Hub)
 
-**Say goodbye to "sending ZIP archives + messy WeChat/Slack screenshot threads + untracked feedback" — an all-in-one self-hosted prototype hosting, visual client review, and team collaboration platform.**
+**A unified workspace for interactive HTML prototype hosting, visual client review, and team collaboration—keeping every review grounded, clear, and traceable.**
 
 **English** | [简体中文](README.zh-CN.md)
 
@@ -10,22 +10,18 @@
 ![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker&logoColor=white)
 ![License](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-lightgrey)
 
-**Prototype Hub** is a **zero-dependency**, lightweight, self-hosted platform for interactive HTML prototype hosting and client review collaboration. Powered by a built-in **Remote MCP Server (`/mcp`)** and **SQLite**, it bridges the full loop:
+**MarkDot (formerly Prototype Hub)** is a **zero-dependency**, lightweight, self-hosted platform for interactive HTML prototype hosting and client review collaboration. Powered by a built-in **Remote MCP Server (`/mcp`)** and **SQLite**, it bridges the full loop:
 
-> **Publish Prototype (Web / MCP) → Secure Share (Passcode / Watermark) → Login-free Visual Annotation (Rich Text + Attachments) → Team Collaboration & 3-State Closure → AI-driven Iteration via MCP**
+> **Publish Prototype (Web / MCP) → Secure Share (Passcode / Watermark) → Login-free Visual Annotation (Rich Text + Attachments) → Real-time Team Triage & Status Workflow → AI-driven Iteration via MCP**
 
 ---
 
-## Core Problems Solved
+## What's New
 
-When delivering and reviewing software prototypes (HTML / Axure / AI-generated prototypes), teams routinely face four pain points:
-
-1. **Fragmented delivery & version chaos**: Sending HTML files in chats breaks relative assets or leaves clients unsure which version is current; historical feedback gets disconnected after iterations.
-2. **Unclear feedback & high communication cost**: Clients paste half-cropped screenshots into group chats saying "fix this," forcing PMs and engineers to hunt for the exact page and context.
-3. **Lost "deferred todos" & leaked internal discussions**: Requests like *"hold on until we provide the final data"* are easily forgotten in chat logs, while internal engineering discussions shouldn't be exposed to external clients.
-4. **Disconnected AI workflows**: After generating prototypes with AI, teams still have to manually gather scattered feedback and feed it back to the coding agent.
-
-**Prototype Hub** solves this end-to-end—from secure hosting and login-free visual annotation to IM/chat proxy logging, isolated internal collaboration, deferred todo closure, and automated AI iteration.
+- **Refreshed Brand & Admin Workspace**: Rebranded as **MarkDot (标点)** with new icons; redesigned 2-column SaaS login page (password visibility toggle, remember password, email-code dual mode); collapsible sidebar (`216px ⇄ 64px` mini icon rail with tooltips & pending annotation badge); refined responsive layout for smaller screens.
+- **Multi-User Real-Time Sync**: Lightweight fingerprint endpoint `GET /api/sync-state` silently polls every **5 seconds** while the tab is visible and no modal/form is open—updating tables and pending badges automatically without blocking user input or holding long-lived connections.
+- **Enhanced Review Canvas (`review.html`)**: Default `16:10` / `4:3` / `Full` aspect ratios; `⌘/Ctrl+Wheel` zoom, `Space+Drag` pan, `⌘Z/Ctrl+Z` undo, click-to-reedit text marks, contextual font-size selector, unsaved draft guard, and dynamic browser tab title showing the actual project name and version.
+- **Security Hardening**: Standard-library `HTMLParser` strict whitelist XSS sanitizer, `50MB` request body limit (`413`), anti-brute-force passcode lockout, dynamic watermarks, project-level RBAC, and dual audit logs.
 
 ---
 
@@ -33,29 +29,27 @@ When delivering and reviewing software prototypes (HTML / Axure / AI-generated p
 
 ### 1. Project & Version Management (Dual-Track Publishing)
 - **SemVer Versioning**: Upload single-file HTML/ZIP prototypes via Web UI or push automatically via Remote MCP / CLI, tracking version labels, changelogs, Git branches, and commits.
-- **Live Switch & Tagging**: Tag versions (e.g., `Milestone`, `Approved`, `Internal`, `Demo`), toggle the active live version in one click, and archive read-only historical projects.
+- **Live Switch & Search**: Tag versions (`Milestone`, `Approved`, `Internal`, `Demo`), toggle the live version in one click, search projects by name/slug, and archive read-only historical projects.
 
 ### 2. Secure Sharing & Digested Email Alerts
-- **Granular Access Control**: Generate short share links with passcode protection (anti-brute-force lockout), view limits, hourly expiration, and dynamic anti-leakage watermarks; short codes are clearly displayed in the management table.
-- **Project-Level Member Access**: All members of a project can view and manage its share links instead of locking access solely to the creator.
-- **Configurable Digest Notifications**: Aggregate client annotations into periodic email digests (configurable interval, minimum `0.5h`) with flexible recipient scopes (all project members or specific recipients).
+- **Granular Access Control**: Generate short share links with passcode protection, view limits, hourly expiration, and dynamic anti-leakage watermarks; short codes are clearly displayed in the table.
+- **Project-Level Member Access**: All members of a project can view and manage its share links.
+- **Configurable Digest Notifications**: Aggregate client annotations into periodic email digests (minimum `0.5h`) with flexible recipient scopes.
 
 ### 3. Login-Free Client Visual Review (`review.html`)
-- **4-Color KPI Filter Dashboard**: Filter feedback at a glance across `All`, `Open`, `Deferred`, and `Resolved`.
-- **WYSIWYG Snapshot Annotation**: Freeze the current prototype screen to draw boxes, arrows, freehand strokes, text notes (resizable font & `Ctrl/Cmd+Enter` line breaks), and pins. Compact drawer cards display index, author, thumbnail, feedback, team reply, and action buttons.
-- **Rich Text & File Attachments**: Clients enter their name once (auto-remembered in browser `localStorage`), write formatted descriptions (bold, lists, highlights, inline pasted images), and upload up to 5 reference attachments (`≤ 10MB` each).
-- **Deferred Todos & Reopen Confirmation**: Items marked `Deferred` highlight in orange on the client side; once materials are ready, clients can edit their notes/screenshots and reopen the item into `Open` via a secondary confirmation modal (fully audited).
-- **Cross-Version Inheritance**: Carry forward unresolved annotations onto newer prototype versions with clear origin version badges.
+- **5-State KPI Filter & Search**: Filter across `All`, `Open`, `In Progress`, `Deferred`, and `Resolved`, plus keyword search and 5-second silent auto-refresh for team replies.
+- **WYSIWYG Snapshot Annotation**: Freeze the prototype screen to draw boxes, arrows, freehand strokes, text notes (contextual font size & inline re-editing), and pins with zoom/pan and undo.
+- **Rich Text & Attachments**: Clients enter their name once (remembered in `localStorage`), write formatted feedback, and attach up to 5 files (`≤ 10MB` each).
+- **Deferred Todos & Cross-Version Inheritance**: Reopen deferred items with secondary confirmation and carry forward unresolved annotations onto newer prototype versions.
 
 ### 4. Team Triage Workspace, Proxy Entry & Internal Collaboration (`admin.html`)
-- **Widescreen Dual-Pane Dialog**: Left pane supports `⌘+Wheel` zoom, drag-to-pan, multi-image switching, and **double-click fullscreen lightbox** (preserving vector overlays); right pane features a segmented **`Reply to Client` / `Internal Collab`** tab switcher.
-- **IM / Chat Proxy Entry (`+ Proxy Entry`)**: For clients who prefer sending screenshots and messages directly in WeChat/IM, any project member can log feedback on their behalf—supporting `Ctrl/Cmd+V` pasting of up to **10 long chat screenshots**, rich text, attachments, and optional share-link association.
-- **Client Reply & 3-State Workflow**: Assign a required handler, write client-visible replies, and transition between `Open`, `Deferred`, and `Resolved`.
-- **Isolated Internal Collaboration**: A shared team-only rich-text document supporting mixed text and multiple screenshots (click to resize `30% / 60% / 100%`, double-click to enlarge)—completely invisible to clients.
+- **Widescreen Dual-Pane Dialog**: Table previews problem descriptions, client replies, and internal notes with click-row-to-open; left pane supports zoom/pan and double-click fullscreen lightbox; right pane separates **`Reply to Client`** and **`Internal Collab`**.
+- **IM / Chat Proxy Entry (`+ Proxy Entry`)**: Log client feedback directly from chats, supporting `Ctrl/Cmd+V` pasting of up to **10 screenshots**, rich text, attachments, and optional share-link binding.
+- **Isolated Internal Collaboration**: Team-only rich-text workspace with resizable screenshots—strictly invisible to clients.
 
 ### 5. Remote MCP Integration & Audit Logs
-- **Zero-Script Remote MCP (`/mcp`)**: Generate an API token under `Account & Settings` and copy the ready-to-use JSON config for Cursor, Antigravity, or Claude Desktop to list projects, fetch annotations, publish versions, and manage shares.
-- **RBAC & Dual Audit Logs**: System Admin / Sub-Admin / Member roles, password & email-code login, plus separate client share access logs and internal system audit logs.
+- **Zero-Script Remote MCP (`/mcp`)**: Generate an API token under `Account & Settings` and paste the ready-to-use JSON config into Cursor, Antigravity, or Claude Desktop.
+- **RBAC & Dual Audit Logs**: System Admin / Sub-Admin / Member roles, password & email-code login, plus separate share access logs and system audit logs.
 
 ---
 
@@ -103,16 +97,19 @@ Open [http://127.0.0.1:8800/admin](http://127.0.0.1:8800/admin) and sign in with
 
 ## Screenshots
 
-### 1. Client Visual Review (4-Color KPI Dashboard & Compact Cards)
+### 1. Redesigned 2-Column Login Page (MarkDot)
+![Redesigned 2-column login page](docs/screenshots/login.png)
+
+### 2. Client Visual Review (5-State Dashboard & Search)
 ![Client visual annotation and feedback drawer](docs/screenshots/customer-annotations.png)
 
-### 2. Team Triage Workspace (Widescreen Dual-Pane & Internal Collab)
+### 3. Team Triage Workspace (Widescreen Dual-Pane & Internal Collab)
 ![Admin widescreen annotation inspect dialog](docs/screenshots/admin-inspect.png)
 
-### 3. Project & Version Management (Web / MCP)
+### 4. Project & Version Management (Collapsible Sidebar & Dual-Track Publishing)
 ![Projects and version history](docs/screenshots/projects.png)
 
-### 4. Secure Share Management
+### 5. Secure Share Management
 ![Share link management](docs/screenshots/shares.png)
 
 ---
@@ -131,9 +128,9 @@ python3 -B test_hub.py
 
 | Path | Description |
 | --- | --- |
-| `server.py`, `hub/` | HTTP server, admin/share routes, Remote MCP endpoint, SQLite migrations, email digest |
+| `server.py`, `hub/` | HTTP server, admin/share routes, `/api/sync-state`, Remote MCP endpoint, SQLite migrations, XSS sanitizer, email digest |
 | `admin.html`, `verify.html`, `review.html` | Admin console, passcode gate, and client visual review UI |
-| `vendor/` | Bundled frontend assets and licenses |
+| `vendor/` | Brand favicons (`favicon.{svg,ico,png}`), bundled frontend assets, and licenses |
 | `test_hub.py` | End-to-end integration tests |
 | `docs/` | Deployment guide, roadmap, and screenshots |
 

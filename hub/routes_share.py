@@ -704,7 +704,7 @@ class ShareRoutesMixin:
                     self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "message": "仅可操作当前分享链接下的备注"})
                     return True
                 if row["status"] != "deferred":
-                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "仅滞后待办状态的标注可移交待处理"})
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "仅待用户补充状态的标注可移交待处理"})
                     return True
                 body = self._read_json()
                 note = (body.get("note") or "").strip()[:300]
@@ -717,7 +717,7 @@ class ShareRoutesMixin:
                     (new_content, ts, aid),
                 )
                 actor = row["author_name"] or share_d["recipient"] or "访客"
-                log_msg = f"滞后待办 #{aid} 已确认办理完成并移交待处理" + (f"（{note}）" if note else "")
+                log_msg = f"待用户补充 #{aid} 已确认办理完成并移交待处理" + (f"（{note}）" if note else "")
                 db_mod.record_access_log(
                     conn, share_d["id"], share_d["project_id"], row["origin_version_id"] or share_d["version_id"],
                     share_d["recipient"], "ANNOTATE", self._client_ip(), self.headers.get("User-Agent", ""), log_msg,

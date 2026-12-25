@@ -356,7 +356,7 @@ class AdminRoutesMixin:
             if vid.isdigit():
                 sql += " AND (a.origin_version_id=? OR a.target_version_id=?)"
                 params.extend([int(vid), int(vid)])
-            if status_f in ("open", "in_progress", "deferred", "resolved"):
+            if status_f in ("open", "in_progress", "deferred", "backlog", "resolved"):
                 sql += " AND a.status=?"
                 params.append(status_f)
             sql += " ORDER BY a.created_at DESC, a.id DESC LIMIT 500"
@@ -1362,10 +1362,10 @@ class AdminRoutesMixin:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "所选处理人不存在或已禁用"})
                 return True
             assignee_name = arow["display_name"] or arow["username"]
-            status_val = body.get("status") if body.get("status") in ("open", "in_progress", "deferred", "resolved") else "open"
+            status_val = body.get("status") if body.get("status") in ("open", "in_progress", "deferred", "backlog", "resolved") else "open"
             reply_note = (body.get("reply_note") or "").strip()[:1000]
             ts = now_str()
-            handled_by = assignee_name if status_val in ("in_progress", "deferred", "resolved") or reply_note else ""
+            handled_by = assignee_name if status_val in ("in_progress", "deferred", "backlog", "resolved") or reply_note else ""
             handled_at = ts if handled_by else None
             cur = conn.execute(
                 """INSERT INTO share_annotations
@@ -1715,7 +1715,7 @@ class AdminRoutesMixin:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "该项目已归档，仅支持查看与下载"})
                 return True
             body = self._read_json()
-            new_status = body.get("status") if body.get("status") in ("open", "in_progress", "deferred", "resolved") else row["status"]
+            new_status = body.get("status") if body.get("status") in ("open", "in_progress", "deferred", "backlog", "resolved") else row["status"]
             reply_note = (body["reply_note"] if "reply_note" in body else row["reply_note"] or "").strip()
             internal_note = (body["internal_note"] if "internal_note" in body else (row["internal_note"] if "internal_note" in row.keys() else "") or "").strip()
             target_vid = body.get("target_version_id") if "target_version_id" in body else row["target_version_id"]
@@ -1738,8 +1738,8 @@ class AdminRoutesMixin:
                         return True
                     assignee_id = u_row["id"]
                     assignee_name = u_row["display_name"] or u_row["username"]
-            handled_by = user["display_name"] if new_status in ("in_progress", "resolved", "deferred") else ""
-            handled_at = now_str() if new_status in ("in_progress", "resolved", "deferred") else None
+            handled_by = user["display_name"] if new_status in ("in_progress", "resolved", "deferred", "backlog") else ""
+            handled_at = now_str() if new_status in ("in_progress", "resolved", "deferred", "backlog") else None
             conn.execute(
                 """UPDATE share_annotations
                    SET status=?, reply_note=?, internal_note=?, target_version_id=?, assignee_id=?, assignee_name=?, handled_by=?, handled_at=?, updated_at=?
@@ -1747,7 +1747,7 @@ class AdminRoutesMixin:
                 (new_status, reply_note, internal_note, target_vid, assignee_id, assignee_name, handled_by, handled_at, now_str(), aid),
             )
             act = "ANNOTATE_RESOLVE" if new_status == "resolved" and row["status"] != "resolved" else "ANNOTATE_UPDATE"
-            status_word = "标记完成" if new_status == "resolved" else ("转为滞后处理" if new_status == "deferred" else ("标记处理中" if new_status == "in_progress" else "更新"))
+            status_word = "标记完成" if new_status == "resolved" else ("转为待用户补充" if new_status == "deferred" else ("转为后续迭代" if new_status == "backlog" else ("标记处理中" if new_status == "in_progress" else "更新")))
             detail = f"{status_word}标注 #{aid}：{(row['content'] or '')[:40]}"
             record_system_log(conn, user, act, row["project_id"], proj["name"], row["author_name"], detail, self._client_ip())
             conn.commit()

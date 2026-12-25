@@ -24,7 +24,8 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
 .tag.blue{background:var(--primary-light);color:var(--primary);font-weight:500}
 .tag.green{background:var(--success-bg);color:var(--success)}
 .tag.warn{background:#FFF7E8;color:var(--warning)}
-.tag.defer{background:#F0F5FF;color:#165DFF}
+.tag.defer{background:#FFF7E8;color:#D46B08}
+.tag.backlog{background:#F5F0FF;color:#722ED1}
 .seg{display:inline-flex;padding:3px;background:var(--bg-2);border-radius:6px;gap:2px}
 .seg button{border:0;background:transparent;padding:5px 12px;border-radius:4px;font-size:12px;font-weight:500;color:var(--text-2);cursor:pointer;transition:all .15s}
 .seg button.active{background:var(--bg-1);color:var(--primary);box-shadow:0 1px 2px rgba(0,0,0,.06)}
@@ -56,13 +57,13 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
 .snap-lightbox-inner img{max-width:96vw;max-height:94vh;object-fit:contain;border-radius:6px;box-shadow:0 12px 40px rgba(0,0,0,.45);display:block;background:#fff}
 .snap-lightbox-inner svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .snap-lightbox-tip{position:fixed;top:16px;right:20px;color:rgba(255,255,255,.85);font-size:12px;background:rgba(0,0,0,.45);padding:5px 12px;border-radius:999px;pointer-events:none}
-.drawer{width:340px;flex:0 0 340px;background:var(--bg-1);border-left:1px solid var(--border);display:flex;flex-direction:column;height:100%;z-index:20}
+.drawer{width:368px;flex:0 0 368px;background:var(--bg-1);border-left:1px solid var(--border);display:flex;flex-direction:column;height:100%;z-index:20}
 .drawer.hidden{display:none}
 .btn-badge{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;font-size:11px;font-weight:600;line-height:1;background:#F2F3F5;color:var(--text-2);font-variant-numeric:tabular-nums;margin-left:1px}
 .btn-badge.has-open{background:#F53F3F;color:#fff}
 .btn.active .btn-badge:not(.has-open){background:#D6E8FF;color:var(--primary)}
 .drawer-head{padding:12px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:8px}
-.drawer-filters{padding:10px 10px;border-bottom:1px solid var(--border);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;background:var(--bg-1)}
+.drawer-filters{padding:10px 10px;border-bottom:1px solid var(--border);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:var(--bg-1)}
 .kpi-tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:7px 4px;border:1px solid var(--border);border-radius:6px;background:var(--bg-canvas);cursor:pointer;transition:all .15s;font-family:inherit}
 .kpi-tab:hover{border-color:#94BFFF;background:#F5F8FF}
 .kpi-tab .kpi-num{font-size:16px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums;color:var(--text-1)}
@@ -71,6 +72,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
 .kpi-tab[data-filter="open"] .kpi-num{color:#F53F3F}
 .kpi-tab[data-filter="in_progress"] .kpi-num{color:#165DFF}
 .kpi-tab[data-filter="deferred"] .kpi-num{color:#FF7D00}
+.kpi-tab[data-filter="backlog"] .kpi-num{color:#722ED1}
 .kpi-tab[data-filter="resolved"] .kpi-num{color:#00B42A}
 .kpi-tab[data-filter="all"].active{border-color:#722ED1;background:#F9F0FF;box-shadow:0 0 0 1px rgba(114,46,209,.15)}
 .kpi-tab[data-filter="all"].active .kpi-lbl{color:#722ED1;font-weight:500}
@@ -80,6 +82,8 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
 .kpi-tab[data-filter="in_progress"].active .kpi-lbl{color:#165DFF;font-weight:500}
 .kpi-tab[data-filter="deferred"].active{border-color:#FF7D00;background:#FFF7E8;box-shadow:0 0 0 1px rgba(255,125,0,.15)}
 .kpi-tab[data-filter="deferred"].active .kpi-lbl{color:#FF7D00;font-weight:500}
+.kpi-tab[data-filter="backlog"].active{border-color:#722ED1;background:#F5F0FF;box-shadow:0 0 0 1px rgba(114,46,209,.15)}
+.kpi-tab[data-filter="backlog"].active .kpi-lbl{color:#722ED1;font-weight:500}
 .kpi-tab[data-filter="resolved"].active{border-color:#00B42A;background:#E8FFEA;box-shadow:0 0 0 1px rgba(0,180,42,.15)}
 .kpi-tab[data-filter="resolved"].active .kpi-lbl{color:#00B42A;font-weight:500}
 .tb-brand{display:inline-flex;align-items:center;gap:8px;min-width:0}
@@ -218,7 +222,8 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
         <button type="button" class="kpi-tab active" data-filter="all"><span class="kpi-num" id="cnt-all">0</span><span class="kpi-lbl">全部</span></button>
         <button type="button" class="kpi-tab" data-filter="open"><span class="kpi-num" id="cnt-open">0</span><span class="kpi-lbl">待处理</span></button>
         <button type="button" class="kpi-tab" data-filter="in_progress"><span class="kpi-num" id="cnt-progress">0</span><span class="kpi-lbl">处理中</span></button>
-        <button type="button" class="kpi-tab" data-filter="deferred"><span class="kpi-num" id="cnt-deferred">0</span><span class="kpi-lbl">滞后</span></button>
+        <button type="button" class="kpi-tab" data-filter="deferred"><span class="kpi-num" id="cnt-deferred">0</span><span class="kpi-lbl">待用户补充</span></button>
+        <button type="button" class="kpi-tab" data-filter="backlog"><span class="kpi-num" id="cnt-backlog">0</span><span class="kpi-lbl">后续迭代</span></button>
         <button type="button" class="kpi-tab" data-filter="resolved"><span class="kpi-num" id="cnt-resolved">0</span><span class="kpi-lbl">已完成</span></button>
       </div>
       <div class="drawer-search">
@@ -374,7 +379,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
   </div>
 </div>
 
-<!-- 滞后待办二次确认移交弹窗 -->
+<!-- 待用户补充二次确认移交弹窗 -->
 <div class="modal-mask hidden" id="reopen-modal">
   <div class="modal" style="width:min(440px,92vw);max-height:auto">
     <div class="modal-head">
@@ -383,7 +388,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
     </div>
     <div style="padding:16px;display:flex;flex-direction:column;gap:12px">
       <div style="font-size:13px;line-height:1.6;color:var(--text-2);background:#FFF7E8;border:1px solid #FFD591;padding:10px 12px;border-radius:6px">
-        请确认该滞后事项的相关材料已补充或办理完成，移交后将重新进入团队「待处理」队列，系统会自动记录本次移交过程。
+        请确认该待用户补充事项的相关材料已补充或办理完成，移交后将重新进入团队「待处理」队列，系统会自动记录本次移交过程。
       </div>
       <label style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-2);font-weight:500">补充说明（选填）
         <textarea id="reopen-note" rows="3" maxlength="300" placeholder="可填写本次补充或确认的说明，如：相关材料已补齐" style="width:100%;border:1px solid var(--border);border-radius:6px;padding:8px 10px;font:inherit;font-size:13px;background:var(--bg-2);color:var(--text-1);outline:none;resize:vertical"></textarea>
@@ -1638,8 +1643,8 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
       el('snap-ctrl').style.display = 'none';
       multiCtrl.style.display = 'none';
     }
-    el('snap-status').textContent = item.status === 'resolved' ? '已完成' : (item.status === 'deferred' ? '滞后待办' : (item.status === 'in_progress' ? '处理中' : '待处理'));
-    el('snap-status').className = 'tag ' + (item.status === 'resolved' ? 'green' : (item.status === 'deferred' ? 'defer' : (item.status === 'in_progress' ? '' : 'warn')));
+    el('snap-status').textContent = item.status === 'resolved' ? '已完成' : (item.status === 'deferred' ? '待用户补充' : (item.status === 'backlog' ? '后续迭代' : (item.status === 'in_progress' ? '处理中' : '待处理')));
+    el('snap-status').className = 'tag ' + (item.status === 'resolved' ? 'green' : (item.status === 'deferred' ? 'defer' : (item.status === 'backlog' ? 'backlog' : (item.status === 'in_progress' ? '' : 'warn'))));
     el('snap-meta').textContent = (item.author_name || '访客') + ' · ' + item.created_at;
     const sc = el('snap-content');
     if (!renderRichInto(sc, item)) {
@@ -1714,6 +1719,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
     const openCnt = state.annotations.filter(a => a.status === 'open').length;
     const progCnt = state.annotations.filter(a => a.status === 'in_progress').length;
     const deferCnt = state.annotations.filter(a => a.status === 'deferred').length;
+    const backlogCnt = state.annotations.filter(a => a.status === 'backlog').length;
     const resCnt = state.annotations.filter(a => a.status === 'resolved').length;
     const cntBadge = el('anno-count');
     cntBadge.textContent = String(allCnt);
@@ -1723,6 +1729,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
     if (el('cnt-open')) el('cnt-open').textContent = String(openCnt);
     if (el('cnt-progress')) el('cnt-progress').textContent = String(progCnt);
     if (el('cnt-deferred')) el('cnt-deferred').textContent = String(deferCnt);
+    if (el('cnt-backlog')) el('cnt-backlog').textContent = String(backlogCnt);
     if (el('cnt-resolved')) el('cnt-resolved').textContent = String(resCnt);
     const box = el('drawer-list');
     const kw = (el('drawer-search') && el('drawer-search').value || '').trim().toLowerCase();
@@ -1744,7 +1751,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
       card.className = 'anno-card' + (item.id === state.activeId ? ' active' : '');
       card.onclick = () => openSnapModal(item);
       const originTag = item.is_inherited ? `<span class="tag warn">来自 ${escapeHtml(item.origin_version_label || '上一版')}</span>` : '';
-      const dotColor = item.status === 'resolved' ? '#00B42A' : (item.status === 'deferred' ? '#FF7D00' : (item.status === 'in_progress' ? '#165DFF' : '#F53F3F'));
+      const dotColor = item.status === 'resolved' ? '#00B42A' : (item.status === 'deferred' ? '#FF7D00' : (item.status === 'backlog' ? '#722ED1' : (item.status === 'in_progress' ? '#165DFF' : '#F53F3F')));
       const snapCnt = item.snapshot_count || (item.has_snapshot ? 1 : 0);
       const thumbBadge = snapCnt > 1 ? `<span style="position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.62);color:#fff;font-size:11px;padding:1px 6px;border-radius:4px">共 ${snapCnt} 张</span>` : '';
       const thumbHtml = item.has_snapshot ? `<div class="anno-thumb"><img src="/s/${encodeURIComponent(cfg.code)}/snapshots/${item.id}.jpg?v=${encodeURIComponent(item.updated_at||'')}" alt="缩略图">${thumbBadge}</div>` : '';
