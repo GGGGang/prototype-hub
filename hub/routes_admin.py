@@ -346,7 +346,7 @@ class AdminRoutesMixin:
             if status_f in ("open", "resolved"):
                 sql += " AND a.status=?"
                 params.append(status_f)
-            sql += " ORDER BY CASE WHEN a.status='open' THEN 0 ELSE 1 END, a.id DESC LIMIT 500"
+            sql += " ORDER BY a.created_at DESC, a.id DESC LIMIT 500"
             raw_rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
             att_map = self._load_annotation_attachments_map(conn, [r["id"] for r in raw_rows])
             rows = [self._format_annotation_row(r, attachments=att_map.get(r["id"], [])) for r in raw_rows]

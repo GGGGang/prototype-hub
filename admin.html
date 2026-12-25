@@ -628,12 +628,13 @@ input[type=checkbox]{accent-color:var(--color-primary)}
 
           <div class="proj-detail">
             <div class="bar">
-              <div class="actions" style="flex:1;min-width:0;flex-wrap:wrap;gap:8px">
-                <el-select v-model="annoStatusFilter" clearable placeholder="处理状态" size="small" class="filter-ctrl" @change="annoPage=1">
-                  <el-option label="待处理" value="open"></el-option>
-                  <el-option label="滞后处理" value="deferred"></el-option>
-                  <el-option label="已完成" value="resolved"></el-option>
-                </el-select>
+              <div class="actions" style="flex:1;min-width:0;flex-wrap:wrap;gap:8px;align-items:center">
+                <div class="mode-tabs" role="tablist" aria-label="处理状态筛选">
+                  <button type="button" :class="{active:annoStatusFilter===''}" @click="annoStatusFilter='';annoPage=1">全部 ({{ annoTabCounts.all }})</button>
+                  <button type="button" :class="{active:annoStatusFilter==='open'}" @click="annoStatusFilter='open';annoPage=1">待处理 ({{ annoTabCounts.open }})</button>
+                  <button type="button" :class="{active:annoStatusFilter==='deferred'}" @click="annoStatusFilter='deferred';annoPage=1">滞后处理 ({{ annoTabCounts.deferred }})</button>
+                  <button type="button" :class="{active:annoStatusFilter==='resolved'}" @click="annoStatusFilter='resolved';annoPage=1">已完成 ({{ annoTabCounts.resolved }})</button>
+                </div>
                 <input v-model.trim="annoKeyword" placeholder="搜索描述 / 回复 / 备注人" class="filter-ctrl" @input="annoPage=1">
               </div>
               <div style="display:flex;gap:8px;align-items:center">
@@ -1377,17 +1378,36 @@ new Vue({
       const start=(this.sysLogPage-1)*this.sysLogPageSize;
       return this.filteredSysLogs.slice(start,start+this.sysLogPageSize);
     },
-    filteredAnnotations(){
+    annoBaseList(){
       const kw=(this.annoKeyword||'').toLowerCase();
       return this.annotations.filter(row=>{
         if(this.annoProjectId!==null && row.project_id!==this.annoProjectId)return false;
-        if(this.annoStatusFilter && row.status!==this.annoStatusFilter)return false;
         if(kw){
           const hay=[row.content,row.reply_note,row.internal_note,row.author_name,row.project_name].join(' ').toLowerCase();
           if(!hay.includes(kw))return false;
         }
         return true;
       });
+    },
+    annoTabCounts(){
+      const c={all:0,open:0,deferred:0,resolved:0};
+      this.annoBaseList.forEach(r=>{
+        c.all++;
+        if(r.status==='open')c.open++;
+        else if(r.status==='deferred')c.deferred++;
+        else if(r.status==='resolved')c.resolved++;
+      });
+      return c;
+    },
+    filteredAnnotations(){
+      return this.annoBaseList
+        .filter(row=>!this.annoStatusFilter || row.status===this.annoStatusFilter)
+        .slice()
+        .sort((a,b)=>{
+          const ta=a.created_at||'',tb=b.created_at||'';
+          if(tb!==ta)return tb.localeCompare(ta);
+          return (b.id||0)-(a.id||0);
+        });
     },
     pagedAnnotations(){
       const start=(this.annoPage-1)*this.annoPageSize;
