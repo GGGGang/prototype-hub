@@ -253,6 +253,8 @@ def init_db() -> None:
             conn.execute("ALTER TABLE versions ADD COLUMN tags TEXT DEFAULT ''")
             conn.execute("UPDATE versions SET tags='里程碑' WHERE is_milestone=1 AND (tags IS NULL OR tags='')")
 
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_anno_replies_aid ON annotation_replies(annotation_id, id)")
+
         cur = conn.execute("SELECT COUNT(*) FROM users")
         if cur.fetchone()[0] == 0:
             init_pwd = os.environ.get("HUB_ADMIN_PASSWORD", "admin123")

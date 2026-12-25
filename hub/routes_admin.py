@@ -90,12 +90,24 @@ class AdminRoutesMixin:
     def _send_html(self, status: int, html: str, extra_headers: dict = None) -> None:
         self._send_bytes(status, html.encode("utf-8"), "text/html; charset=utf-8", extra_headers)
 
+    MAX_REQUEST_BODY_BYTES = 50 * 1024 * 1024  # 50MB 请求体上限，防异常大包 OOM
+
     def _read_body(self) -> bytes:
-        length = int(self.headers.get("Content-Length", "0"))
+        raw_len = (self.headers.get("Content-Length") or "0").strip()
+        try:
+            length = int(raw_len)
+        except ValueError:
+            raise ValueError("无效的 Content-Length")
+        if length < 0 or length > self.MAX_REQUEST_BODY_BYTES:
+            raise OverflowError("请求体超过最大限制（50MB）")
         return self.rfile.read(length) if length > 0 else b""
 
     def _read_json(self) -> dict:
-        raw = self._read_body().decode("utf-8")
+        try:
+            raw = self._read_body().decode("utf-8")
+        except OverflowError as exc:
+            self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"ok": False, "message": str(exc)})
+            raise
         return json.loads(raw) if raw.strip() else {}
 
     def _current_user(self, conn: sqlite3.Connection):
@@ -602,6 +614,78 @@ class AdminRoutesMixin:
                 "SELECT id, username, display_name, role, email FROM users WHERE is_active=1 ORDER BY id ASC"
             ).fetchall()
             self._send_json(HTTPStatus.OK, {"ok": True, "items": [dict(r) for r in rows]})
+            return True
+
+        if path == "/api/sync-state":
+            user = self._require_user(conn)
+            if not user:
+                return True
+            if user["role"] == "admin":
+                p = conn.execute(
+                    "SELECT COUNT(*) AS c, COALESCE(MAX(id),0) AS m, COALESCE(SUM(is_archived),0) AS a, COALESCE(SUM(live_version_id),0) AS l FROM projects"
+                ).fetchone()
+                pm = conn.execute("SELECT COUNT(*) AS c FROM project_members").fetchone()
+                v = conn.execute(
+                    "SELECT COUNT(*) AS c, COALESCE(MAX(id),0) AS m, COALESCE(SUM(is_live),0) AS l FROM versions"
+                ).fetchone()
+                s = conn.execute(
+                    "SELECT COUNT(*) AS c, COALESCE(MAX(id),0) AS m, COALESCE(SUM(is_active),0) AS a, COALESCE(SUM(view_count),0) AS vc FROM share_links"
+                ).fetchone()
+                an = conn.execute(
+                    "SELECT COUNT(*) AS c, COALESCE(MAX(id),0) AS m, COALESCE(MAX(updated_at),'') AS u, COALESCE(SUM(CASE WHEN status='open' THEN 1 ELSE 0 END),0) AS o FROM share_annotations"
+                ).fetchone()
+                ar = conn.execute(
+                    "SELECT COUNT(*) AS c, COALESCE(MAX(id),0) AS m FROM annotation_replies"
+                ).fetchone()
+                al = conn.execute("SELECT COUNT(*) AS c, COALESCE(MAX(id),0) AS m FROM access_logs").fetchone()
+                sl = conn.execute("SELECT COUNT(*) AS c, COALESCE(MAX(id),0) AS m FROM system_logs").fetchone()
+            else:
+                uid = user["id"]
+                vis = "(p.owner_id=? OR EXISTS (SELECT 1 FROM project_members pm2 WHERE pm2.project_id=p.id AND pm2.user_id=?))"
+                p = conn.execute(
+                    f"SELECT COUNT(*) AS c, COALESCE(MAX(p.id),0) AS m, COALESCE(SUM(p.is_archived),0) AS a, COALESCE(SUM(p.live_version_id),0) AS l FROM projects p WHERE {vis}",
+                    (uid, uid),
+                ).fetchone()
+                pm = conn.execute(
+                    f"SELECT COUNT(*) AS c FROM project_members pm JOIN projects p ON p.id=pm.project_id WHERE {vis}",
+                    (uid, uid),
+                ).fetchone()
+                v = conn.execute(
+                    f"SELECT COUNT(*) AS c, COALESCE(MAX(v.id),0) AS m, COALESCE(SUM(v.is_live),0) AS l FROM versions v JOIN projects p ON p.id=v.project_id WHERE {vis}",
+                    (uid, uid),
+                ).fetchone()
+                s = conn.execute(
+                    f"SELECT COUNT(*) AS c, COALESCE(MAX(s.id),0) AS m, COALESCE(SUM(s.is_active),0) AS a, COALESCE(SUM(s.view_count),0) AS vc FROM share_links s JOIN projects p ON p.id=s.project_id WHERE {vis}",
+                    (uid, uid),
+                ).fetchone()
+                an = conn.execute(
+                    f"SELECT COUNT(*) AS c, COALESCE(MAX(an.id),0) AS m, COALESCE(MAX(an.updated_at),'') AS u, COALESCE(SUM(CASE WHEN an.status='open' THEN 1 ELSE 0 END),0) AS o FROM share_annotations an JOIN projects p ON p.id=an.project_id WHERE {vis}",
+                    (uid, uid),
+                ).fetchone()
+                ar = conn.execute(
+                    f"SELECT COUNT(*) AS c, COALESCE(MAX(ar.id),0) AS m FROM annotation_replies ar JOIN projects p ON p.id=ar.project_id WHERE {vis}",
+                    (uid, uid),
+                ).fetchone()
+                al = conn.execute(
+                    f"SELECT COUNT(*) AS c, COALESCE(MAX(al.id),0) AS m FROM access_logs al LEFT JOIN projects p ON p.id=al.project_id WHERE {vis}",
+                    (uid, uid),
+                ).fetchone()
+                sl = conn.execute(
+                    f"SELECT COUNT(*) AS c, COALESCE(MAX(sl.id),0) AS m FROM system_logs sl LEFT JOIN projects p ON p.id=sl.project_id WHERE sl.actor_id=? OR {vis}",
+                    (uid, uid, uid),
+                ).fetchone()
+            self._send_json(HTTPStatus.OK, {
+                "ok": True,
+                "state": {
+                    "projects": f"{p['c']}:{p['m']}:{p['a']}:{p['l']}:{pm['c']}:{sl['m']}",
+                    "versions": f"{v['c']}:{v['m']}:{v['l']}:{sl['m']}",
+                    "shares": f"{s['c']}:{s['m']}:{s['a']}:{s['vc']}:{sl['m']}",
+                    "annotations": f"{an['c']}:{an['m']}:{an['u']}:{ar['c']}:{ar['m']}",
+                    "logs": f"{al['c']}:{al['m']}",
+                    "syslogs": f"{sl['c']}:{sl['m']}",
+                },
+                "open_annotations": int(an["o"] or 0),
+            })
             return True
 
         if path == "/api/system-logs":

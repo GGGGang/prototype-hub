@@ -167,15 +167,126 @@ def verify_signed_value(token: str, secret: bytes):
     return payload
 
 
+_ALLOWED_HTML_TAGS = {
+    "b", "i", "u", "s", "strong", "em", "del", "strike", "br", "p", "div",
+    "ul", "ol", "li", "span", "mark", "font", "img", "a", "h1", "h2", "h3", "h4",
+    "blockquote", "code", "pre",
+}
+_VOID_HTML_TAGS = {"br", "img"}
+_DROP_CONTENT_TAGS = {"script", "style", "iframe", "object", "embed", "svg", "math"}
+_ALLOWED_HTML_ATTRS = {
+    "a": {"href", "title", "target", "rel"},
+    "img": {"src", "alt", "title", "width", "height", "style"},
+    "span": {"style"},
+    "mark": {"style"},
+    "font": {"color", "style"},
+    "p": {"style"},
+    "div": {"style"},
+    "li": {"style"},
+}
+_ALLOWED_STYLE_PROPS = {"color", "background-color", "background", "font-weight", "font-style", "text-decoration", "width", "max-width", "height"}
+
+
+def _is_safe_url(val: str, is_img: bool = False) -> bool:
+    import html as _html
+
+    s = _html.unescape(val or "").strip()
+    compact = re.sub(r"[\s\x00-\x1f]+", "", s).lower()
+    if not compact:
+        return False
+    if compact.startswith(("/", "./", "../", "#")):
+        return True
+    if compact.startswith(("http://", "https://")):
+        return True
+    if is_img and re.match(r"^data:image/(png|jpeg|jpg|webp|gif);base64,", compact):
+        return True
+    return False
+
+
+def _sanitize_style(val: str) -> str:
+    safe_parts = []
+    for item in (val or "").split(";"):
+        if ":" not in item:
+            continue
+        k, v = item.split(":", 1)
+        prop = k.strip().lower()
+        pval = v.strip()
+        if prop not in _ALLOWED_STYLE_PROPS:
+            continue
+        if re.search(r"url\s*\(|expression\s*\(|javascript:|behavior\s*:", pval, re.I):
+            continue
+        safe_parts.append(f"{prop}:{pval}")
+    return "; ".join(safe_parts)
+
+
 def sanitize_rich_html(raw: str) -> str:
-    """对富文本做基础安全清洗，剥离脚本、危险标签及事件属性。"""
+    """基于标准库 HTMLParser 的严格白名单富文本清洗器（防实体编码/svg/事件属性 XSS 绕过）。"""
     if not raw:
         return ""
-    cleaned = re.sub(r"<\s*(script|style|iframe|object|embed|svg|math)[^>]*>.*?<\s*/\s*\1\s*>", "", raw, flags=re.I | re.S)
-    cleaned = re.sub(r"<\s*(script|style|iframe|object|embed|svg|math)[^>]*\/?\s*>", "", cleaned, flags=re.I)
-    cleaned = re.sub(r"""\s+on[a-z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)""", "", cleaned, flags=re.I)
-    cleaned = re.sub(r"""\s+(href|src)\s*=\s*(?:"\s*javascript:[^"]*"|'\s*javascript:[^']*')""", "", cleaned, flags=re.I)
-    return cleaned.strip()
+    import html as _html
+    from html.parser import HTMLParser
+
+    class _WhitelistSanitizer(HTMLParser):
+        def __init__(self):
+            super().__init__(convert_charrefs=True)
+            self.parts = []
+            self.drop_depth = 0
+
+        def handle_starttag(self, tag, attrs):
+            t = (tag or "").lower()
+            if t in _DROP_CONTENT_TAGS:
+                self.drop_depth += 1
+                return
+            if self.drop_depth > 0 or t not in _ALLOWED_HTML_TAGS:
+                return
+            allowed_attrs = _ALLOWED_HTML_ATTRS.get(t, set())
+            out_attrs = []
+            for k, v in attrs:
+                ak = (k or "").lower()
+                if ak not in allowed_attrs or ak.startswith("on") or v is None:
+                    continue
+                if ak == "href" and not _is_safe_url(v, is_img=False):
+                    continue
+                if ak == "src" and not _is_safe_url(v, is_img=True):
+                    continue
+                if ak == "style":
+                    sv = _sanitize_style(v)
+                    if not sv:
+                        continue
+                    out_attrs.append(f'style="{_html.escape(sv, quote=True)}"')
+                    continue
+                out_attrs.append(f'{ak}="{_html.escape(str(v), quote=True)}"')
+            attr_str = (" " + " ".join(out_attrs)) if out_attrs else ""
+            if t in _VOID_HTML_TAGS:
+                self.parts.append(f"<{t}{attr_str}>")
+            else:
+                self.parts.append(f"<{t}{attr_str}>")
+
+        def handle_startendtag(self, tag, attrs):
+            t = (tag or "").lower()
+            if t in _DROP_CONTENT_TAGS or self.drop_depth > 0 or t not in _ALLOWED_HTML_TAGS:
+                return
+            self.handle_starttag(t, attrs)
+
+        def handle_endtag(self, tag):
+            t = (tag or "").lower()
+            if t in _DROP_CONTENT_TAGS:
+                if self.drop_depth > 0:
+                    self.drop_depth -= 1
+                return
+            if self.drop_depth > 0 or t not in _ALLOWED_HTML_TAGS or t in _VOID_HTML_TAGS:
+                return
+            self.parts.append(f"</{t}>")
+
+        def handle_data(self, data):
+            if self.drop_depth > 0:
+                return
+            self.parts.append(_html.escape(data, quote=False))
+
+    parser = _WhitelistSanitizer()
+    parser.feed(raw)
+    parser.close()
+    return "".join(parser.parts).strip()
 
 
 def rich_html_to_text(raw_html: str) -> str:

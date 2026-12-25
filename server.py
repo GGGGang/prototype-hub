@@ -62,6 +62,16 @@ class HubHandler(ShareRoutesMixin, AdminRoutesMixin, BaseHTTPRequestHandler):
             self._send_html(HTTPStatus.OK, html)
             return
 
+        if path in ("/favicon.ico", "/assets/favicon.ico", "/assets/favicon.svg", "/assets/favicon.png"):
+            fname = "favicon.ico" if path.endswith(".ico") else ("favicon.svg" if path.endswith(".svg") else "favicon.png")
+            ctype = "image/x-icon" if fname.endswith(".ico") else ("image/svg+xml" if fname.endswith(".svg") else "image/png")
+            fp = cfg.VENDOR_DIR / fname
+            if fp.is_file():
+                self._send_bytes(HTTPStatus.OK, fp.read_bytes(), ctype, {"Cache-Control": "public, max-age=86400"})
+                return
+            self._send_bytes(HTTPStatus.NOT_FOUND, b"", ctype)
+            return
+
         if path.startswith("/assets/"):
             content, ctype = inj.parse_vendor_asset(path[len("/assets/"):])
             if content is not None:

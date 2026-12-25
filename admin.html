@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>原型分享平台</title>
+<title>标点 · MarkDot</title>
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link rel="alternate icon" type="image/x-icon" href="/assets/favicon.ico">
 <link rel="stylesheet" href="/assets/element-icons.css">
 <style>
 :root{
@@ -41,38 +43,93 @@ a:hover{color:var(--color-primary-hover);text-decoration:underline}
 /* 登录页（科技蓝极光流体光晕 + 细腻点阵画布底色） */
 @keyframes auroraFloat1{
   0%,100%{transform:translate(0,0) scale(1)}
-  33%{transform:translate(64px,-40px) scale(1.08)}
-  66%{transform:translate(-36px,36px) scale(.95)}
+  33%{transform:translate(110px,-65px) scale(1.16)}
+  66%{transform:translate(-70px,60px) scale(.92)}
 }
 @keyframes auroraFloat2{
   0%,100%{transform:translate(0,0) scale(1)}
-  40%{transform:translate(-68px,34px) scale(1.1)}
-  75%{transform:translate(42px,-36px) scale(.93)}
+  40%{transform:translate(-115px,60px) scale(1.18)}
+  75%{transform:translate(78px,-64px) scale(.90)}
 }
 .login{position:relative;overflow:hidden;min-height:100vh;display:grid;place-items:center;padding:16px;background-color:var(--color-bg-canvas);background-image:radial-gradient(rgba(201,205,212,.65) 1px,transparent 1px);background-size:20px 20px}
 .login::before,.login::after{content:"";position:absolute;border-radius:50%;pointer-events:none;z-index:0}
-.login::before{width:520px;height:520px;top:-140px;left:-100px;background:radial-gradient(circle,rgba(22,93,255,.22) 0%,rgba(22,93,255,0) 70%);filter:blur(48px);animation:auroraFloat1 12s ease-in-out infinite}
-.login::after{width:600px;height:600px;bottom:-180px;right:-100px;background:radial-gradient(circle,rgba(64,128,255,.2) 0%,rgba(114,46,209,.1) 45%,rgba(64,128,255,0) 72%);filter:blur(54px);animation:auroraFloat2 14s ease-in-out infinite}
+.login::before{width:620px;height:620px;top:-160px;left:-120px;background:radial-gradient(circle,rgba(22,93,255,.36) 0%,rgba(22,93,255,0) 70%);filter:blur(52px);animation:auroraFloat1 8.5s ease-in-out infinite}
+.login::after{width:680px;height:680px;bottom:-200px;right:-120px;background:radial-gradient(circle,rgba(56,120,255,.34) 0%,rgba(114,46,209,.16) 45%,rgba(64,128,255,0) 72%);filter:blur(56px);animation:auroraFloat2 10s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){.login::before,.login::after{animation:none}}
-.login form{position:relative;z-index:1;width:min(400px,100%);background:rgba(255,255,255,.94);backdrop-filter:blur(10px);border:1px solid var(--color-border);border-radius:8px;padding:24px;box-shadow:var(--shadow-popup)}
-.login .mark{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--color-primary);background:var(--color-primary-light);padding:4px 10px;border-radius:4px;margin-bottom:12px}
-.login h1{margin:0 0 6px;font-size:20px;font-weight:600;color:var(--color-text-1)}
-.login .sub{margin:0 0 16px;color:var(--color-text-3);font-size:13px}
-.login .primary{width:100%;margin-top:8px;padding:8px 16px}
-.mode-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:0 0 16px;padding:3px;background:var(--color-bg-2);border-radius:6px}
-.mode-tabs button{border:0;background:transparent;padding:6px 10px;border-radius:4px;color:var(--color-text-2);font-weight:500;transition:all var(--transition-arco)}
-.mode-tabs button.active{background:var(--color-bg-1);color:var(--color-primary);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.login-shell{position:relative;z-index:1;width:min(900px,100%);min-height:540px;display:grid;grid-template-columns:1.08fr 1fr;background:#fff;border:1px solid var(--color-border);border-radius:16px;overflow:hidden;box-shadow:0 20px 50px rgba(15,23,42,.10)}
+.login-brand-panel{position:relative;padding:44px 40px;color:#fff;background:linear-gradient(155deg,#165DFF 0%,#264BE6 52%,#3730A3 100%);display:flex;flex-direction:column;justify-content:space-between;overflow:hidden}
+.login-brand-panel::before,.login-brand-panel::after{content:"";position:absolute;border-radius:50%;pointer-events:none}
+.login-brand-panel::before{width:280px;height:280px;right:-100px;top:-80px;background:rgba(0,229,176,.18);filter:blur(34px)}
+.login-brand-panel::after{width:240px;height:240px;left:-70px;bottom:-70px;background:rgba(255,255,255,.10);filter:blur(30px)}
+.lb-head{position:relative;z-index:1;display:flex;align-items:center;gap:10px}
+.lb-head img{width:34px;height:34px;border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,.18)}
+.lb-head .lb-name{font-size:18px;font-weight:700;letter-spacing:.03em;color:#fff}
+.lb-head .lb-en{font-size:12px;color:rgba(255,255,255,.72);font-weight:500;letter-spacing:.02em}
+.lb-hero{position:relative;z-index:1;margin:auto 0;padding:28px 0 30px}
+.lb-hero h2{margin:0 0 14px;font-size:28px;line-height:1.35;font-weight:700;letter-spacing:.01em;color:#fff}
+.lb-hero p{margin:0;font-size:13px;line-height:1.7;color:rgba(255,255,255,.80);max-width:340px}
+.lb-features{position:relative;z-index:1;display:flex;flex-direction:column;gap:10px}
+.lb-feat{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:10px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(8px)}
+.lb-feat-dot{width:28px;height:28px;border-radius:7px;background:rgba(255,255,255,.16);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:#fff}
+.lb-feat-dot svg{width:14px;height:14px}
+.lb-feat strong{display:block;font-size:13px;font-weight:600;color:#fff;margin-bottom:2px;line-height:1.3}
+.lb-feat span{display:block;font-size:12px;color:rgba(255,255,255,.74);line-height:1.4}
+.login-form-panel{padding:38px 36px 28px;display:flex;flex-direction:column;justify-content:center;background:#fff}
+.login-form-panel form{position:relative;z-index:1;width:100%;max-width:none;background:transparent;border:0;border-radius:0;padding:0;box-shadow:none;backdrop-filter:none}
+.login .login-head-title{margin:0 0 6px;font-size:20px;font-weight:700;color:var(--color-text-1)}
+.login .sub{margin:0 0 20px;color:var(--color-text-3);font-size:13px}
+.login .field input{height:40px !important;min-height:40px !important;line-height:38px !important;border-radius:8px;padding:0 12px;box-sizing:border-box !important;margin:0 !important}
+.login .code-row{display:flex;align-items:stretch;gap:8px;height:40px}
+.login .code-row input{flex:1;min-width:0;height:40px !important;min-height:40px !important;margin:0 !important;box-sizing:border-box !important}
+.login .code-btn{height:40px !important;min-height:40px !important;padding:0 14px !important;border-radius:8px !important;white-space:nowrap;box-sizing:border-box !important;display:inline-flex;align-items:center;justify-content:center;line-height:1 !important;margin:0 !important;flex-shrink:0}
+.login .pwd-wrap{position:relative;display:flex;align-items:center}
+.login .pwd-wrap input{width:100%;padding-right:38px}
+.login .pwd-eye{position:absolute;right:8px;width:28px;height:28px;border:0;background:transparent;color:var(--color-text-3);display:inline-flex;align-items:center;justify-content:center;border-radius:6px;padding:0}
+.login .pwd-eye:hover{color:var(--color-text-1);background:var(--color-bg-2)}
+.login .login-err{margin:4px 0 8px;padding:8px 12px;border-radius:6px;background:#FFF2F0;border:1px solid #FFCCC7;color:#CF1322;font-size:12px;line-height:1.5}
+.login .login-opts{display:flex;align-items:center;justify-content:space-between;margin:2px 0 6px}
+.login .remember-chk{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--color-text-2);cursor:pointer;user-select:none;margin:0}
+.login .remember-chk input{width:14px !important;height:14px !important;min-height:14px !important;margin:0 !important;padding:0 !important;accent-color:var(--color-primary);cursor:pointer}
+.login .primary{width:100%;height:42px;margin-top:10px;padding:0 16px;border-radius:8px;font-size:14px;font-weight:600}
+.login .login-foot{margin-top:20px;text-align:center;font-size:12px;color:var(--color-text-3)}
+.mode-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:0 0 18px;padding:3px;background:var(--color-bg-2);border-radius:8px}
+.mode-tabs button{border:0;background:transparent;padding:7px 10px;border-radius:6px;color:var(--color-text-2);font-weight:500;transition:all var(--transition-arco)}
+.mode-tabs button.active{background:var(--color-bg-1);color:var(--color-primary);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.login-mobile-brand{display:none;align-items:center;gap:8px;margin-bottom:14px;font-size:15px;font-weight:700;color:var(--color-text-1)}
+.login-mobile-brand img{width:26px;height:26px;border-radius:6px}
+@media (max-width:860px){
+  .login-shell{grid-template-columns:1fr;width:min(420px,100%);min-height:auto}
+  .login-brand-panel{display:none}
+  .login-form-panel{padding:30px 26px 24px}
+  .login-mobile-brand{display:inline-flex}
+}
 
 /* 后台整体左右布局（Arco Design 极简纯白侧栏 + #F7F8FA 画布） */
 .layout{display:flex;min-height:100vh;background:var(--color-bg-canvas)}
-.sidebar{width:216px;flex:0 0 216px;background:var(--color-bg-1);border-right:1px solid var(--color-border);color:var(--color-text-2);display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
-.sidebar-brand{height:56px;padding:0 16px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--color-border);font-size:15px;font-weight:600;color:var(--color-text-1);letter-spacing:.01em}
-.sidebar-brand i{font-size:18px;color:var(--color-primary)}
+.sidebar{width:216px;flex:0 0 216px;background:var(--color-bg-1);border-right:1px solid var(--color-border);color:var(--color-text-2);display:flex;flex-direction:column;position:sticky;top:0;height:100vh;transition:width .2s ease,flex-basis .2s ease;overflow:hidden}
+.sidebar.collapsed{width:64px;flex:0 0 64px}
+.sidebar.collapsed .sidebar-brand{justify-content:center;padding:0}
+.sidebar.collapsed .sidebar-brand span,.sidebar.collapsed .sidebar-nav button span,.sidebar.collapsed .nav-parent .el-icon-arrow-down,.sidebar.collapsed .nav-parent .el-icon-arrow-right,.sidebar.collapsed .user-meta,.sidebar.collapsed .user-trigger > i{display:none}
+.sidebar.collapsed .sidebar-nav{padding:12px 8px}
+.sidebar.collapsed .sidebar-nav button{justify-content:center;padding:10px 0}
+.sidebar.collapsed .nav-parent{display:none}
+.sidebar.collapsed .nav-sub{display:flex !important;padding-left:0}
+.sidebar.collapsed .nav-sub button{padding:10px 0}
+.sidebar.collapsed .sidebar-foot{padding:10px 8px}
+.sidebar.collapsed .user-trigger{justify-content:center;padding:6px 0}
+.sidebar-toggle{width:28px;height:28px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--color-text-2);display:inline-flex;align-items:center;justify-content:center;font-size:16px;margin-right:8px;flex-shrink:0}
+.sidebar-toggle:hover{background:var(--color-bg-2);color:var(--color-primary)}
+.sidebar-brand{height:56px;padding:0 16px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--color-border);font-size:15px;font-weight:600;color:var(--color-text-1);letter-spacing:.01em;white-space:nowrap}
+.sidebar-brand img.brand-logo,.mark img.brand-logo{width:24px;height:24px;border-radius:6px;display:block;flex-shrink:0}
+.sidebar-brand .brand-en{font-size:12px;font-weight:500;color:var(--color-text-3);margin-left:2px}
 .sidebar-nav{flex:1;padding:12px;display:flex;flex-direction:column;gap:4px;overflow-y:auto}
 .sidebar-nav button{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;color:var(--color-text-2);padding:9px 12px;border-radius:6px;text-align:left;font-size:14px;transition:all var(--transition-arco)}
 .sidebar-nav button:hover{background:var(--color-bg-2);color:var(--color-text-1)}
 .sidebar-nav button.active,.sidebar-nav button.active:hover{background:var(--color-primary-light);color:var(--color-primary);font-weight:600}
 .sidebar-nav button i{font-size:15px}
+.sidebar-nav button .nav-badge{margin-left:auto;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#FFECE8;color:#F53F3F;font-size:11px;font-weight:600;line-height:18px;text-align:center;font-variant-numeric:tabular-nums;font-style:normal}
+.sidebar.collapsed .sidebar-nav button .nav-badge{position:absolute;top:6px;right:10px;min-width:8px;width:8px;height:8px;padding:0;font-size:0;margin-left:0}
+.sidebar.collapsed .sidebar-nav button{position:relative}
 .nav-group{display:flex;flex-direction:column;gap:4px}
 .nav-parent{justify-content:space-between}
 .nav-parent-left{display:flex;align-items:center;gap:10px}
@@ -90,7 +147,18 @@ a:hover{color:var(--color-primary-hover);text-decoration:underline}
 
 .workspace{flex:1;min-width:0;display:flex;flex-direction:column}
 .topbar{height:56px;background:var(--color-bg-1);border-bottom:1px solid var(--color-border);padding:0 20px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:20}
+.topbar-left{display:flex;align-items:center;min-width:0}
+.topbar-right{display:flex;align-items:center;gap:8px;flex-shrink:0}
 .topbar-title{font-size:16px;font-weight:600;color:var(--color-text-1)}
+.topbar-pill{height:28px;padding:0 10px;border-radius:999px;border:1px solid #FFCFCC;background:#FFF2F0;color:#D93025;font-size:12px;font-weight:500;display:inline-flex;align-items:center;gap:5px;cursor:pointer;transition:all var(--transition-arco)}
+.topbar-pill:hover{background:#FFECE8;border-color:#F53F3F}
+.topbar-icon-btn{width:30px;height:30px;padding:0;border-radius:6px;border:1px solid var(--color-border);background:#fff;color:var(--color-text-2);display:inline-flex;align-items:center;justify-content:center;font-size:14px;cursor:pointer;transition:all var(--transition-arco)}
+.topbar-icon-btn:hover:not(:disabled){color:var(--color-primary);border-color:var(--color-primary);background:var(--color-primary-light)}
+.proj-search{margin-bottom:10px}
+.proj-search input{width:100%;height:30px;background:#fff!important}
+.pane-fade{animation:paneFade .18s ease}
+@keyframes paneFade{from{opacity:.6;transform:translateY(3px)}to{opacity:1;transform:none}}
+tr.row-clickable{cursor:pointer}
 main{flex:1;padding:16px;width:100%}
 
 /* 通用卡片与表单（圆角 8px，1px 描边，16px 内外边距） */
@@ -124,14 +192,14 @@ button.danger:hover:not(:disabled){border-color:var(--color-danger);background:v
 .text-btn.danger:hover:not(:disabled){background:var(--color-danger-light);color:var(--color-danger)}
 .text-btn:disabled{color:var(--color-text-4);opacity:.7}
 
-input:not([type=checkbox]):not(.el-input__inner):not(.el-select__input),select,textarea:not(.el-textarea__inner){min-width:0;max-width:100%;border:1px solid var(--color-border);border-radius:6px;padding:6px 12px;background:var(--color-bg-2);color:var(--color-text-1);font-size:13px;transition:all var(--transition-arco)}
+input:not([type=checkbox]):not(.el-input__inner):not(.el-select__input),select,textarea:not(.el-textarea__inner){min-width:0;max-width:100%;border:1px solid var(--color-border);border-radius:6px;padding:6px 12px;background:#fff;color:var(--color-text-1);font-size:13px;transition:all var(--transition-arco)}
 input:not([type=checkbox]):not(.el-input__inner):not(.el-select__input){height:32px}
-input:not([type=checkbox]):not(.el-input__inner):not(.el-select__input):hover,textarea:not(.el-textarea__inner):hover,select:hover{background:#E5E6EB}
+input:not([type=checkbox]):not(.el-input__inner):not(.el-select__input):hover,textarea:not(.el-textarea__inner):hover,select:hover{border-color:#C9CDD4;background:#fff}
 input:not(.el-input__inner):not(.el-select__input):focus,textarea:not(.el-textarea__inner):focus,select:focus{outline:none;background:var(--color-bg-1);border-color:var(--color-primary);box-shadow:0 0 0 2px rgba(22,93,255,.15)}
 input::placeholder,textarea::placeholder,.el-input__inner::placeholder,.el-select__input::placeholder{color:var(--color-text-3)!important;opacity:1}
 .el-select .el-select__input{border:0!important;background:transparent!important;padding:0!important;outline:none!important;box-shadow:none!important}
-.el-select .el-input__inner{border-radius:6px;border-color:var(--color-border);background:var(--color-bg-2);color:var(--color-text-1);font-size:13px;transition:all var(--transition-arco)}
-.el-select .el-input__inner:hover{background:#E5E6EB;border-color:var(--color-border-hover)}
+.el-select .el-input__inner{border-radius:6px;border-color:var(--color-border);background:#fff;color:var(--color-text-1);font-size:13px;transition:all var(--transition-arco)}
+.el-select .el-input__inner:hover{background:#fff;border-color:#C9CDD4}
 .el-select .el-input.is-focus .el-input__inner,.el-select .el-input__inner:focus{background:var(--color-bg-1);border-color:var(--color-primary);box-shadow:0 0 0 2px rgba(22,93,255,.15)}
 .el-select .el-tag.el-tag--info{background-color:var(--color-primary);border-color:var(--color-primary);color:#fff;border-radius:4px}
 .el-select .el-tag.el-tag--info .el-tag__close{background-color:rgba(255,255,255,.22);color:#fff}
@@ -257,6 +325,7 @@ input[type=checkbox]{accent-color:var(--color-primary)}
   .sidebar.open{transform:translateX(0)}
   .sidebar-backdrop{display:block;position:fixed;inset:0;background:rgba(29,33,41,.42);z-index:110}
   .mobile-nav-fab{display:inline-flex;align-items:center;justify-content:center;position:fixed;left:16px;bottom:20px;z-index:130;width:44px;height:44px;padding:0;border-radius:50%;border:0;background:var(--color-primary);color:#fff;font-size:18px;box-shadow:0 4px 12px rgba(22,93,255,.35)}
+  .sidebar-toggle{display:none}
   .mobile-nav-fab:hover:not(:disabled){background:var(--color-primary-hover);border:0}
   .proj-board{grid-template-columns:1fr;height:auto;min-height:calc(100vh - 88px);overflow:visible}
   .logs-board{height:auto;min-height:calc(100vh - 88px);overflow:visible}
@@ -266,30 +335,70 @@ input[type=checkbox]{accent-color:var(--color-primary)}
 </head>
 <body>
 <div id="hub" v-cloak>
-  <div v-if="!ready" class="login" role="status" style="color:var(--color-text-2)">正在连接原型分享平台…</div>
+  <div v-if="!ready" class="login" role="status" style="color:var(--color-text-2)">正在连接标点…</div>
 
   <div v-else-if="!user" class="login">
-    <form @submit.prevent="login">
-      <div class="mark"><i class="el-icon-share"></i> 原型分享平台</div>
-      <h1>登录管理后台</h1>
-      <p class="sub">统一托管项目原型、控制外部分享链接与查看访问打卡</p>
-      <div class="mode-tabs" role="tablist">
-        <button type="button" :class="{active:loginMode==='password'}" @click="loginMode='password'">密码登录</button>
-        <button type="button" :class="{active:loginMode==='email'}" @click="loginMode='email'">邮箱验证码登录</button>
+    <div class="login-shell">
+      <div class="login-brand-panel">
+        <div class="lb-head">
+          <img src="/assets/favicon.svg" alt="标点">
+          <span class="lb-name">标点</span>
+          <span class="lb-en">MarkDot</span>
+        </div>
+        <div class="lb-hero">
+          <h2>让每一次原型沟通<br>有标点、有记录</h2>
+          <p>集原型预览、可视化批注与团队协同于一体，让所有交互沟通与反馈统一归口。</p>
+        </div>
+        <div class="lb-features">
+          <div class="lb-feat">
+            <div class="lb-feat-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="16" cy="9" r="2"/></svg></div>
+            <div><strong>可视化批注</strong><span>客户免登录框选打点、富文本与多附件直达研发</span></div>
+          </div>
+          <div class="lb-feat">
+            <div class="lb-feat-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+            <div><strong>安全可控</strong><span>短链提取码校验、动态防泄密水印与操作留痕</span></div>
+          </div>
+          <div class="lb-feat">
+            <div class="lb-feat-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg></div>
+            <div><strong>AI 协同闭环</strong><span>内置远程 MCP 服务，自动拉取反馈持续迭代</span></div>
+          </div>
+        </div>
       </div>
-      <template v-if="loginMode==='password'">
-        <label class="field">登录账号<input v-model.trim="credentials.username" name="username" autocomplete="username" required></label>
-        <label class="field">密码<input v-model="credentials.password" name="password" type="password" autocomplete="current-password" required></label>
-        <label class="field">邮箱验证码<div class="actions"><input v-model.trim="credentials.code" name="code" inputmode="numeric" maxlength="6" style="flex:1">
-          <button type="button" :disabled="busy || codeWait>0 || !credentials.username" @click="sendLoginCode">{{ codeWait ? codeWait+' 秒后重发' : '发送验证码' }}</button></div></label>
-      </template>
-      <template v-else>
-        <label class="field">邮箱<input v-model.trim="credentials.email" name="email" type="email" autocomplete="email" placeholder="请输入账号绑定的邮箱" required></label>
-        <label class="field">邮箱验证码<div class="actions"><input v-model.trim="credentials.code" name="code" inputmode="numeric" maxlength="6" placeholder="请输入 6 位邮箱验证码" required style="flex:1">
-          <button type="button" :disabled="busy || codeWait>0 || !credentials.email" @click="sendLoginCode">{{ codeWait ? codeWait+' 秒后重发' : '发送验证码' }}</button></div></label>
-      </template>
-      <button class="primary" :disabled="busy">{{ busy ? '登录中…' : '登录' }}</button>
-    </form>
+      <div class="login-form-panel">
+        <form @submit.prevent="login">
+          <div class="login-mobile-brand"><img src="/assets/favicon.svg" alt="标点"><span>标点</span><span style="font-size:12px;font-weight:500;color:var(--color-text-3)">MarkDot</span></div>
+          <div class="mode-tabs" role="tablist">
+            <button type="button" :class="{active:loginMode==='password'}" @click="switchLoginMode('password')">密码登录</button>
+            <button type="button" :class="{active:loginMode==='email'}" @click="switchLoginMode('email')">邮箱验证码登录</button>
+          </div>
+          <template v-if="loginMode==='password'">
+            <label class="field">登录账号<input ref="loginUserInput" v-model.trim="credentials.username" name="username" autocomplete="username" required></label>
+            <label class="field">密码
+              <div class="pwd-wrap">
+                <input v-model="credentials.password" name="password" :type="showLoginPwd?'text':'password'" autocomplete="current-password" required>
+                <button type="button" class="pwd-eye" :title="showLoginPwd?'隐藏密码':'显示密码'" :aria-label="showLoginPwd?'隐藏密码':'显示密码'" @click="showLoginPwd=!showLoginPwd">
+                  <svg v-if="!showLoginPwd" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                  <svg v-else viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                </button>
+              </div>
+            </label>
+            <label class="field">邮箱验证码<div class="code-row"><input v-model.trim="credentials.code" name="code" inputmode="numeric" maxlength="6">
+              <button type="button" class="code-btn" :disabled="busy || codeWait>0 || !credentials.username" @click="sendLoginCode">{{ codeWait ? codeWait+' 秒后重发' : '发送验证码' }}</button></div></label>
+            <div class="login-opts">
+              <label class="remember-chk"><input type="checkbox" v-model="rememberPwd">记住密码</label>
+            </div>
+          </template>
+          <template v-else>
+            <label class="field">邮箱<input ref="loginEmailInput" v-model.trim="credentials.email" name="email" type="email" autocomplete="email" required></label>
+            <label class="field">邮箱验证码<div class="code-row"><input v-model.trim="credentials.code" name="code" inputmode="numeric" maxlength="6" placeholder="" required>
+              <button type="button" class="code-btn" :disabled="busy || codeWait>0 || !credentials.email" @click="sendLoginCode">{{ codeWait ? codeWait+' 秒后重发' : '发送验证码' }}</button></div></label>
+          </template>
+          <div v-if="loginError" class="login-err">{{ loginError }}</div>
+          <button class="primary" :disabled="busy">{{ busy ? '登录中…' : '登录' }}</button>
+          <div class="login-foot">标点 · MarkDot · 私有化部署</div>
+        </form>
+      </div>
+    </div>
   </div>
 
   <div v-else class="layout">
@@ -297,26 +406,36 @@ input[type=checkbox]{accent-color:var(--color-primary)}
     <button type="button" class="mobile-nav-fab" :title="mobileNavOpen?'收起导航':'展开导航'" :aria-label="mobileNavOpen?'收起导航':'展开导航'" @click="mobileNavOpen=!mobileNavOpen">
       <i :class="mobileNavOpen?'el-icon-close':'el-icon-s-unfold'"></i>
     </button>
-    <aside class="sidebar" :class="{open:mobileNavOpen}">
-      <div class="sidebar-brand"><i class="el-icon-share"></i><span>原型分享平台</span></div>
+    <aside class="sidebar" :class="{open:mobileNavOpen,collapsed:sidebarCollapsed}">
+      <div class="sidebar-brand"><img class="brand-logo" src="/assets/favicon.svg" alt="标点"><span>标点</span><span class="brand-en">MarkDot</span></div>
       <nav class="sidebar-nav" aria-label="平台导航">
-        <button :class="{active:tab==='versions'}" @click="go('versions')">
-          <i class="el-icon-folder-opened"></i><span>项目管理</span>
-        </button>
+        <el-tooltip content="项目管理" placement="right" :disabled="!sidebarCollapsed">
+          <button :class="{active:tab==='versions'}" @click="go('versions')">
+            <i class="el-icon-folder-opened"></i><span>项目管理</span>
+          </button>
+        </el-tooltip>
         <div class="nav-group">
-          <button type="button" class="nav-parent" :class="{active:['shares','logs'].includes(tab)&&!shareMenuOpen}" @click="shareMenuOpen=!shareMenuOpen">
+          <button type="button" class="nav-parent" :class="{active:['shares','annotations','logs'].includes(tab)&&!shareMenuOpen}" title="安全分享" @click="shareMenuOpen=!shareMenuOpen">
             <span class="nav-parent-left"><i class="el-icon-share"></i><span>安全分享</span></span>
             <i :class="shareMenuOpen?'el-icon-arrow-down':'el-icon-arrow-right'" style="font-size:12px"></i>
           </button>
           <div v-show="shareMenuOpen" class="nav-sub">
-            <button :class="{active:tab==='shares'}" @click="go('shares')"><i class="el-icon-link"></i><span>分享管理</span></button>
-            <button :class="{active:tab==='annotations'}" @click="go('annotations')"><i class="el-icon-chat-dot-square"></i><span>客户标注</span></button>
-            <button :class="{active:tab==='logs'}" @click="go('logs')"><i class="el-icon-document"></i><span>分享日志</span></button>
+            <el-tooltip content="分享管理" placement="right" :disabled="!sidebarCollapsed">
+              <button :class="{active:tab==='shares'}" @click="go('shares')"><i class="el-icon-link"></i><span>分享管理</span></button>
+            </el-tooltip>
+            <el-tooltip :content="openAnnoCount ? '客户标注 ('+openAnnoCount+' 待处理)' : '客户标注'" placement="right" :disabled="!sidebarCollapsed">
+              <button :class="{active:tab==='annotations'}" @click="go('annotations')"><i class="el-icon-chat-dot-square"></i><span>客户标注</span><em v-if="openAnnoCount>0" class="nav-badge">{{ openAnnoCount > 99 ? '99+' : openAnnoCount }}</em></button>
+            </el-tooltip>
+            <el-tooltip content="分享日志" placement="right" :disabled="!sidebarCollapsed">
+              <button :class="{active:tab==='logs'}" @click="go('logs')"><i class="el-icon-document"></i><span>分享日志</span></button>
+            </el-tooltip>
           </div>
         </div>
-        <button :class="{active:tab==='syslogs'}" @click="go('syslogs')">
-          <i class="el-icon-tickets"></i><span>系统日志</span>
-        </button>
+        <el-tooltip content="系统日志" placement="right" :disabled="!sidebarCollapsed">
+          <button :class="{active:tab==='syslogs'}" @click="go('syslogs')">
+            <i class="el-icon-tickets"></i><span>系统日志</span>
+          </button>
+        </el-tooltip>
       </nav>
       <div class="sidebar-foot">
         <el-dropdown trigger="click" placement="top-start" style="width:100%" @command="handleUserMenu">
@@ -338,23 +457,37 @@ input[type=checkbox]{accent-color:var(--color-primary)}
 
     <div class="workspace">
       <header class="topbar">
-        <div class="topbar-title">{{ currentPageLabel }}</div>
+        <div class="topbar-left">
+          <button type="button" class="sidebar-toggle" :title="sidebarCollapsed?'展开侧边栏':'收起侧边栏'" :aria-label="sidebarCollapsed?'展开侧边栏':'收起侧边栏'" @click="toggleSidebar">
+            <i :class="sidebarCollapsed?'el-icon-s-unfold':'el-icon-s-fold'"></i>
+          </button>
+          <div class="topbar-title">{{ currentPageLabel }}</div>
+        </div>
+        <div class="topbar-right">
+          <button v-if="openAnnoCount>0 && tab!=='annotations'" type="button" class="topbar-pill" @click="goPendingAnnos">
+            <i class="el-icon-chat-dot-square"></i><span>{{ openAnnoCount }} 条待处理标注</span>
+          </button>
+          <button type="button" class="topbar-icon-btn" :disabled="refreshing" title="刷新当前数据" aria-label="刷新当前数据" @click="refresh">
+            <i :class="refreshing?'el-icon-loading':'el-icon-refresh'"></i>
+          </button>
+        </div>
       </header>
 
       <main>
         <!-- 1. 项目管理（一体式纯白底板：左项目列表 + 右详情与分页版本列表） -->
-        <section v-if="tab==='versions'" class="proj-board">
+        <section v-if="tab==='versions'" class="proj-board pane-fade">
           <div class="proj-aside">
             <div class="bar" style="margin-bottom:10px">
               <h2>项目列表</h2>
               <button class="primary" @click="open('project')">新建项目</button>
             </div>
-            <div class="mode-tabs" style="margin-bottom:12px">
+            <div class="mode-tabs" style="margin-bottom:10px">
               <button type="button" :class="{active:projectArchiveTab==='active'}" @click="switchArchiveTab('active')">进行中 ({{ activeProjects.length }})</button>
               <button type="button" :class="{active:projectArchiveTab==='archived'}" @click="switchArchiveTab('archived')">已归档 ({{ archivedProjects.length }})</button>
             </div>
-            <div v-if="visibleProjects.length" class="proj-list">
-              <div v-for="p in visibleProjects" :key="p.id" class="proj-item" :class="{active:p.id===projectId}" @click="selectProject(p.id)">
+            <div class="proj-search"><input v-model.trim="projectKeyword" placeholder="搜索项目名称 / 标识" aria-label="搜索项目"></div>
+            <div v-if="filteredVisibleProjects.length" class="proj-list">
+              <div v-for="p in filteredVisibleProjects" :key="p.id" class="proj-item" :class="{active:p.id===projectId}" @click="selectProject(p.id)">
                 <div class="proj-top">
                   <div class="proj-name">{{ p.name }}</div>
                   <div v-if="p.can_manage" class="proj-ops" @click.stop>
@@ -486,11 +619,12 @@ input[type=checkbox]{accent-color:var(--color-primary)}
         </section>
 
         <!-- 2. 安全分享（左项目列表 + 右侧分享链接分页列表） -->
-        <section v-if="tab==='shares'" class="proj-board">
+        <section v-if="tab==='shares'" class="proj-board pane-fade">
           <div class="proj-aside">
-            <div class="bar">
+            <div class="bar" style="margin-bottom:10px">
               <h2>项目筛选</h2>
             </div>
+            <div class="proj-search"><input v-model.trim="shareProjectKeyword" placeholder="搜索项目名称 / 标识" aria-label="搜索分享项目"></div>
             <div class="proj-list">
               <div class="proj-item" :class="{active:shareProjectId===null}" @click="selectShareProject(null)">
                 <div class="proj-meta">
@@ -498,7 +632,7 @@ input[type=checkbox]{accent-color:var(--color-primary)}
                   <div class="proj-sub">共 {{ shares.length }} 条分享</div>
                 </div>
               </div>
-              <div v-for="p in activeProjects" :key="p.id" class="proj-item" :class="{active:p.id===shareProjectId}" @click="selectShareProject(p.id)">
+              <div v-for="p in filteredShareProjects" :key="p.id" class="proj-item" :class="{active:p.id===shareProjectId}" @click="selectShareProject(p.id)">
                 <div class="proj-meta">
                   <div class="proj-name">{{ p.name }}</div>
                   <div class="proj-sub">{{ p.slug }} · {{ shareCountByProject(p.id) }} 条分享</div>
@@ -514,6 +648,7 @@ input[type=checkbox]{accent-color:var(--color-primary)}
                 <el-select v-model="shareVersionFilter" multiple collapse-tags clearable filterable placeholder="全部版本" size="small" class="filter-ctrl" aria-label="按版本筛选" @change="sharePage=1">
                   <el-option v-for="v in shareVersionOptions" :key="v" :label="v" :value="v"></el-option>
                 </el-select>
+                <button v-if="hasShareFilter" type="button" class="text-btn" @click="shareRecipientFilter='';shareVersionFilter=[];sharePage=1">重置</button>
               </div>
               <button class="primary" @click="newShare">新建分享</button>
             </div>
@@ -581,7 +716,7 @@ input[type=checkbox]{accent-color:var(--color-primary)}
         </section>
 
         <!-- 3. 分享记录（充满容器高度 + 左侧多选筛选 + 右侧主按钮 + 分页器） -->
-        <section v-if="tab==='logs'" class="logs-board">
+        <section v-if="tab==='logs'" class="logs-board pane-fade">
           <div class="bar">
             <div class="actions" style="flex-wrap:wrap;gap:8px">
               <input v-model.trim="logKeyword" placeholder="搜索操作人/操作内容" class="filter-ctrl" aria-label="关键词筛选" @input="logPage=1">
@@ -594,8 +729,9 @@ input[type=checkbox]{accent-color:var(--color-primary)}
               <el-select v-model="eventFilter" multiple collapse-tags clearable placeholder="全部操作类型" size="small" class="filter-ctrl" aria-label="事件筛选" @change="logPage=1">
                 <el-option v-for="(label,key) in eventNames" :key="key" :label="label" :value="key"></el-option>
               </el-select>
+              <button v-if="hasLogFilter" type="button" class="text-btn" @click="logKeyword='';logProjectFilter=[];logVersionFilter=[];eventFilter=[];logPage=1">重置</button>
             </div>
-            <button class="primary" @click="refresh">刷新</button>
+            <button class="primary" :disabled="refreshing" @click="refresh"><i v-if="refreshing" class="el-icon-loading" style="margin-right:4px"></i>刷新</button>
           </div>
           <log-table :rows="pagedLogs" detailed style="flex:1;min-height:0"></log-table>
           <div class="pager-bar">
@@ -613,11 +749,12 @@ input[type=checkbox]{accent-color:var(--color-primary)}
         </section>
 
         <!-- 3.5 客户标注工作台（左侧项目菜单 + 右侧筛选、左固定列列表与分页） -->
-        <section v-if="tab==='annotations'" class="proj-board">
+        <section v-if="tab==='annotations'" class="proj-board pane-fade">
           <div class="proj-aside">
-            <div class="proj-aside-head">
+            <div class="proj-aside-head" style="margin-bottom:10px">
               <h2>项目筛选</h2>
             </div>
+            <div class="proj-search"><input v-model.trim="annoProjectKeyword" placeholder="搜索项目名称 / 标识" aria-label="搜索标注项目"></div>
             <div class="proj-list">
               <div class="proj-item" :class="{active:annoProjectId===null}" @click="selectAnnoProject(null)">
                 <div class="proj-meta">
@@ -625,7 +762,7 @@ input[type=checkbox]{accent-color:var(--color-primary)}
                   <div class="proj-sub">共 {{ annotations.length }} 条标注</div>
                 </div>
               </div>
-              <div v-for="p in projects" :key="p.id" class="proj-item" :class="{active:p.id===annoProjectId}" @click="selectAnnoProject(p.id)">
+              <div v-for="p in filteredAnnoProjects" :key="p.id" class="proj-item" :class="{active:p.id===annoProjectId}" @click="selectAnnoProject(p.id)">
                 <div class="proj-meta">
                   <div class="proj-name">{{ p.name }} <span v-if="p.is_archived" class="tag" style="margin-left:4px">已归档</span></div>
                   <div class="proj-sub">{{ p.slug }} · {{ annoCountByProject(p.id) }} 条标注</div>
@@ -645,10 +782,11 @@ input[type=checkbox]{accent-color:var(--color-primary)}
             <div class="bar">
               <div class="actions" style="flex:1;min-width:0;flex-wrap:wrap;gap:8px;align-items:center">
                 <input v-model.trim="annoKeyword" placeholder="搜索描述 / 回复 / 内部协同 / 备注人" class="filter-ctrl" style="min-width:240px" @input="annoPage=1">
+                <button v-if="hasAnnoFilter" type="button" class="text-btn" @click="annoKeyword='';annoStatusFilter='';annoPage=1">重置</button>
               </div>
               <div style="display:flex;gap:8px;align-items:center">
                 <button type="button" class="primary" @click="openAnnoCreate">+ 代用户录入</button>
-                <button type="button" @click="refresh">刷新</button>
+                <button type="button" :disabled="refreshing" @click="refresh"><i v-if="refreshing" class="el-icon-loading" style="margin-right:4px"></i>刷新</button>
               </div>
             </div>
             <div class="table-wrap" style="flex:1">
@@ -659,6 +797,7 @@ input[type=checkbox]{accent-color:var(--color-primary)}
                     <th class="sticky-left-2" style="width:150px;min-width:130px;max-width:160px">项目 / 来源版本</th>
                     <th class="center" style="width:90px;min-width:90px">状态</th>
                     <th>提出客户</th>
+                    <th style="min-width:170px">问题描述</th>
                     <th>处理人</th>
                     <th style="min-width:160px">回复客户</th>
                     <th style="min-width:160px">内部协同</th>
@@ -667,7 +806,7 @@ input[type=checkbox]{accent-color:var(--color-primary)}
                   </tr>
                 </thead>
                 <tbody>
-                  <tr v-for="(row,idx) in pagedAnnotations" :key="row.id">
+                  <tr v-for="(row,idx) in pagedAnnotations" :key="row.id" class="row-clickable" @click="openAnnoInspect(row)">
                     <td class="center sticky-left" style="width:64px;min-width:64px">{{ (annoPage-1)*annoPageSize+idx+1 }}</td>
                     <td class="sticky-left-2" style="width:150px;min-width:130px;max-width:160px">
                       <el-tooltip placement="top" :content="row.project_name + (row.origin_version_label ? ' ' + row.origin_version_label : '') + (row.project_archived ? '（已归档）' : '')">
@@ -682,6 +821,12 @@ input[type=checkbox]{accent-color:var(--color-primary)}
                       <span class="tag" :class="annoStatusClass(row.status)">{{ annoStatusText(row.status) }}</span>
                     </td>
                     <td>{{ row.author_name || '访客' }}</td>
+                    <td>
+                      <el-tooltip v-if="annoContentPreview(row)" placement="top" :content="annoContentPreview(row)">
+                        <span class="cell-ellipsis" style="max-width:210px">{{ annoContentPreview(row) }}</span>
+                      </el-tooltip>
+                      <span v-else class="muted">—</span>
+                    </td>
                     <td><span v-if="row.assignee_name" class="tag">{{ row.assignee_name }}</span><span v-else class="muted">未指派</span></td>
                     <td>
                       <el-tooltip v-if="row.reply_note" placement="top" :content="row.reply_note">
@@ -696,14 +841,14 @@ input[type=checkbox]{accent-color:var(--color-primary)}
                       <span v-else class="muted">—</span>
                     </td>
                     <td>{{ row.created_at }}</td>
-                    <td class="center sticky-right" style="width:130px;min-width:130px">
+                    <td class="center sticky-right" style="width:130px;min-width:130px" @click.stop>
                       <div class="actions" style="flex-wrap:nowrap;gap:10px;justify-content:center">
                         <button type="button" class="text-btn" @click="openAnnoInspect(row)">处理</button>
                         <button v-if="!row.project_archived && (user.role==='admin' || row.can_manage)" type="button" class="text-btn danger" @click="deleteAnnotation(row)">删除</button>
                       </div>
                     </td>
                   </tr>
-                  <tr v-if="!filteredAnnotations.length"><td colspan="9" class="empty">暂无客户标注记录</td></tr>
+                  <tr v-if="!filteredAnnotations.length"><td colspan="10" class="empty">暂无客户标注记录</td></tr>
                 </tbody>
               </table>
             </div>
@@ -723,15 +868,16 @@ input[type=checkbox]{accent-color:var(--color-primary)}
         </section>
 
         <!-- 4. 系统日志（平台操作审计：满屏高度 + 左侧多选筛选 + 右侧刷新 + 分页器） -->
-        <section v-if="tab==='syslogs'" class="logs-board">
+        <section v-if="tab==='syslogs'" class="logs-board pane-fade">
           <div class="bar">
             <div class="actions" style="flex-wrap:wrap;gap:8px">
               <input v-model.trim="sysLogKeyword" placeholder="搜索操作人 / 项目 / 详情" class="filter-ctrl" aria-label="系统日志关键词筛选" @input="sysLogPage=1">
               <el-select v-model="sysActionFilter" multiple collapse-tags clearable placeholder="全部操作类型" size="small" class="filter-ctrl" aria-label="系统日志操作类型筛选" @change="sysLogPage=1">
                 <el-option v-for="(label,key) in sysActionNames" :key="key" :label="label" :value="key"></el-option>
               </el-select>
+              <button v-if="hasSysLogFilter" type="button" class="text-btn" @click="sysLogKeyword='';sysActionFilter=[];sysLogPage=1">重置</button>
             </div>
-            <button class="primary" @click="refresh">刷新</button>
+            <button class="primary" :disabled="refreshing" @click="refresh"><i v-if="refreshing" class="el-icon-loading" style="margin-right:4px"></i>刷新</button>
           </div>
           <div class="table-wrap" style="flex:1;min-height:0">
             <table>
@@ -1269,8 +1415,10 @@ Vue.component('log-table',{
 new Vue({
   el:'#hub',
   data:{
-    ready:false,user:null,busy:false,credentials:{username:'',email:'',password:'',code:''},
-    loginMode:'password',codeWait:0,tab:'versions',settingsTab:'profile',shareMenuOpen:true,mobileNavOpen:false,
+    ready:false,user:null,busy:false,showLoginPwd:false,rememberPwd:false,loginError:'',credentials:{username:'',email:'',password:'',code:''},
+    loginMode:'password',codeWait:0,tab:'versions',settingsTab:'profile',shareMenuOpen:true,mobileNavOpen:false,sidebarCollapsed:false,refreshing:false,
+    syncState:null,openAnnoBadge:null,
+    projectKeyword:'',shareProjectKeyword:'',annoProjectKeyword:'',
     projects:[],projectArchiveTab:'active',userOptions:[],projectId:null,versions:[],versionTagFilter:[],versionLabelFilter:[],versionChangelogFilter:'',presetTags:['里程碑','评审定稿','内测','客户演示'],versionPage:1,versionPageSize:10,
     shares:[],shareProjectId:null,shareRecipientFilter:'',shareVersionFilter:[],sharePage:1,sharePageSize:10,logs:[],logProjectFilter:[],logVersionFilter:[],eventFilter:[],logKeyword:'',logPage:1,logPageSize:20,eventNames:names,
     sysLogs:[],sysActionFilter:[],sysLogKeyword:'',sysLogPage:1,sysLogPageSize:20,sysActionNames:sysNames,
@@ -1282,7 +1430,7 @@ new Vue({
   computed:{
     currentPageLabel(){
       const map={versions:'项目管理',shares:'安全分享 · 分享管理',annotations:'安全分享 · 客户标注',logs:'安全分享 · 分享日志',syslogs:'系统日志',settings:'账号与设置'};
-      return map[this.tab]||'原型分享平台';
+      return map[this.tab]||'标点';
     },
     activeProjects(){return this.projects.filter(p=>!p.is_archived);},
     annoCreateShares(){
@@ -1291,6 +1439,29 @@ new Vue({
     },
     archivedProjects(){return this.projects.filter(p=>!!p.is_archived);},
     visibleProjects(){return this.projectArchiveTab==='archived'?this.archivedProjects:this.activeProjects;},
+    filteredVisibleProjects(){
+      const kw=(this.projectKeyword||'').toLowerCase();
+      if(!kw)return this.visibleProjects;
+      return this.visibleProjects.filter(p=>[p.name,p.slug].join(' ').toLowerCase().includes(kw));
+    },
+    filteredShareProjects(){
+      const kw=(this.shareProjectKeyword||'').toLowerCase();
+      if(!kw)return this.activeProjects;
+      return this.activeProjects.filter(p=>[p.name,p.slug].join(' ').toLowerCase().includes(kw));
+    },
+    filteredAnnoProjects(){
+      const kw=(this.annoProjectKeyword||'').toLowerCase();
+      if(!kw)return this.projects;
+      return this.projects.filter(p=>[p.name,p.slug].join(' ').toLowerCase().includes(kw));
+    },
+    openAnnoCount(){
+      if(typeof this.openAnnoBadge==='number')return this.openAnnoBadge;
+      return this.annotations.filter(a=>a.status==='open').length;
+    },
+    hasShareFilter(){return !!(this.shareRecipientFilter||(this.shareVersionFilter&&this.shareVersionFilter.length));},
+    hasLogFilter(){return !!(this.logKeyword||(this.logProjectFilter&&this.logProjectFilter.length)||(this.logVersionFilter&&this.logVersionFilter.length)||(this.eventFilter&&this.eventFilter.length));},
+    hasSysLogFilter(){return !!(this.sysLogKeyword||(this.sysActionFilter&&this.sysActionFilter.length));},
+    hasAnnoFilter(){return !!(this.annoKeyword||this.annoStatusFilter);},
     project(){return this.projects.find(row=>row.id===this.projectId);},
     latestVersionInfo(){
       const latest=this.versions[0];
@@ -1557,6 +1728,20 @@ new Vue({
     window.addEventListener('hashchange',this._onHashChange);
     this.applyRouteFromHash(false);
     try {
+      const savedUser=localStorage.getItem('markdot_last_user')||'';
+      if(savedUser) this.credentials.username=savedUser;
+      const savedRemember=localStorage.getItem('markdot_remember_pwd');
+      if(savedRemember){
+        const parsed=JSON.parse(savedRemember);
+        if(parsed&&parsed.u&&parsed.p){
+          this.rememberPwd=true;
+          this.credentials.username=parsed.u;
+          try{this.credentials.password=decodeURIComponent(escape(atob(parsed.p)));}catch(e){}
+        }
+      }
+      this.sidebarCollapsed=localStorage.getItem('markdot_sidebar_collapsed')==='1';
+    }catch(e){}
+    try {
       this.user=(await this.api('/api/auth/me')).user;
       if(this.user){
         this.applyRouteFromHash(false);
@@ -1566,9 +1751,14 @@ new Vue({
       }
     }
     catch(err){this.toastError(err.message);}finally{this.ready=true;}
+    this._onVisibility=()=>{if(!document.hidden&&this.user)this.pollSyncState();};
+    document.addEventListener('visibilitychange',this._onVisibility);
+    this._syncTimer=setInterval(()=>this.pollSyncState(),5000);
   },
   beforeDestroy(){
     if(this._onHashChange) window.removeEventListener('hashchange',this._onHashChange);
+    if(this._onVisibility) document.removeEventListener('visibilitychange',this._onVisibility);
+    if(this._syncTimer) clearInterval(this._syncTimer);
   },
   methods:{
     toastSuccess(msg){if(msg)this.$message({type:'success',message:msg,duration:2500});},
@@ -1591,27 +1781,66 @@ new Vue({
       catch(err){if(this.dialog)this.formError=err.message;else this.toastError(err.message);}
       finally{this.busy=false;}
     },
+    toggleSidebar(){
+      this.sidebarCollapsed=!this.sidebarCollapsed;
+      try{localStorage.setItem('markdot_sidebar_collapsed',this.sidebarCollapsed?'1':'0');}catch(e){}
+    },
+    goPendingAnnos(){
+      this.shareMenuOpen=true;
+      this.annoStatusFilter='open';
+      this.annoPage=1;
+      this.go('annotations');
+    },
+    switchLoginMode(mode){
+      this.loginMode=mode;
+      this.loginError='';
+      this.$nextTick(()=>{
+        const r=mode==='email'?this.$refs.loginEmailInput:this.$refs.loginUserInput;
+        if(r&&r.focus)r.focus();
+      });
+    },
     sendLoginCode(){return this.action(async()=>{
+      this.loginError='';
       const payload=this.loginMode==='email'?{email:this.credentials.email}:{username:this.credentials.username};
       await this.api('/api/auth/login-code','POST',payload);
       this.toastSuccess(this.loginMode==='email'?'如果该邮箱已绑定启用账号，验证码将发送到该邮箱。':'如果账号已绑定邮箱，验证码将发送到该邮箱。');
       this.codeWait=60;
       const timer=setInterval(()=>{if(--this.codeWait<=0)clearInterval(timer);},1000);
     });},
-    login(){return this.action(async()=>{
-      const {username,email,password,code}=this.credentials;
-      this.user=(this.loginMode==='email'
-        ?await this.api('/api/auth/email-login','POST',{email,code})
-        :await this.api('/api/auth/login','POST',{username,password,code})).user;
-      this.credentials.password='';this.credentials.code='';
-      const parsed=this.parseRoute();
-      this.tab=parsed.tab||'versions';
-      this.settingsTab=parsed.settingsTab||'profile';
-      if(['shares','annotations','logs'].includes(this.tab)) this.shareMenuOpen=true;
-      this.syncRoute(false);
-      this.forcePwdDialog=!!this.user.must_change_password;
-      await this.refresh();
-    });},
+    async login(){
+      if(this.busy)return;
+      this.busy=true;
+      this.loginError='';
+      try {
+        const {username,email,password,code}=this.credentials;
+        this.user=(this.loginMode==='email'
+          ?await this.api('/api/auth/email-login','POST',{email,code})
+          :await this.api('/api/auth/login','POST',{username,password,code})).user;
+        try{
+          if(username)localStorage.setItem('markdot_last_user',username);
+          if(this.loginMode==='password'){
+            if(this.rememberPwd&&username&&password){
+              localStorage.setItem('markdot_remember_pwd',JSON.stringify({u:username,p:btoa(unescape(encodeURIComponent(password)))}));
+            }else{
+              localStorage.removeItem('markdot_remember_pwd');
+            }
+          }
+        }catch(e){}
+        if(!this.rememberPwd) this.credentials.password='';
+        this.credentials.code='';
+        const parsed=this.parseRoute();
+        this.tab=parsed.tab||'versions';
+        this.settingsTab=parsed.settingsTab||'profile';
+        if(['shares','annotations','logs'].includes(this.tab)) this.shareMenuOpen=true;
+        this.syncRoute(false);
+        this.forcePwdDialog=!!this.user.must_change_password;
+        await this.refresh();
+      } catch(err){
+        this.loginError=err.message||'登录失败，请检查账号或密码';
+      } finally {
+        this.busy=false;
+      }
+    },
     submitForcePassword(){return this.action(async()=>{
       this.forcePwdError='';
       const {oldPassword,newPassword,confirmPassword}=this.forcePwdForm;
@@ -1733,10 +1962,37 @@ new Vue({
         if(this.versionPage>maxPage)this.versionPage=maxPage;
       }
     },
-    async refresh(){
+    async pollSyncState(){
+      if(!this.user||document.hidden||this.refreshing||this._syncing)return;
+      if(this.dialog||this.annoDialog||this.annoCreateDialog||this.forcePwdDialog||this.cliDialog||this.inviteDialog)return;
+      this._syncing=true;
+      try{
+        const res=await fetch('/api/sync-state',{credentials:'same-origin'});
+        if(!res.ok)return;
+        const data=await res.json().catch(()=>null);
+        if(!data||!data.ok||!data.state)return;
+        if(typeof data.open_annotations==='number')this.openAnnoBadge=data.open_annotations;
+        const prev=this.syncState;
+        const next=data.state;
+        this.syncState=next;
+        if(!prev)return;
+        const tabKey=this.tab==='versions'?'versions':this.tab;
+        const needRefresh=(prev[tabKey]!==next[tabKey])||(tabKey!=='settings'&&prev.projects!==next.projects);
+        if(needRefresh){
+          await this.refresh({silent:true});
+        }
+      }catch(e){}
+      finally{this._syncing=false;}
+    },
+    async refresh(opts){
+      const silent=!!(opts&&opts.silent);
+      if(!silent)this.refreshing=true;
       try{
         const sysData=await this.api('/api/settings/system').catch(()=>null);
         if(sysData&&sysData.config)this.systemConfig=sysData.config;
+        if(this.tab!=='annotations'&&!this.annotations.length){
+          this.api('/api/annotations').then(d=>{if(d&&d.items&&!this.annotations.length)this.annotations=d.items;}).catch(()=>null);
+        }
         if(this.tab==='versions'){await this.loadProjects();await this.loadVersions();}
         if(this.tab==='shares'){
           const [,shareData]=await Promise.all([this.loadProjects(),this.api('/api/shares')]);
@@ -1771,7 +2027,8 @@ new Vue({
             if(this.userPage>maxPage)this.userPage=maxPage;
           }
         }
-      }catch(err){this.toastError(err.message);}
+      }catch(err){if(!silent)this.toastError(err.message);}
+      finally{if(!silent)this.refreshing=false;}
     },
     open(type,row={}){
       const nextT=parseSemver(this.latestVersionInfo.patch)||[1,0,0];
@@ -1987,6 +2244,14 @@ new Vue({
     },
     annoStatusClass(st){
       return st==='resolved'?'live':(st==='deferred'?'defer':(st==='in_progress'?'prog':'off'));
+    },
+    annoContentPreview(row){
+      const raw=(row&&(row.content_html||row.content))||'';
+      if(!raw)return (row&&row.has_snapshot)?'[截图]':'';
+      const hasImg=/<img\b/i.test(raw);
+      const txt=String(raw).replace(/<[^>]+>/g,' ').replace(/&nbsp;/gi,' ').replace(/\s+/g,' ').trim();
+      if(txt)return txt;
+      return (hasImg||(row&&row.has_snapshot))?'[截图/图片]':'';
     },
     annoCollabPreview(row){
       const raw=(row&&(row.collab_content||row.internal_note))||'';

@@ -69,7 +69,7 @@ class HubTest(unittest.TestCase):
 
     def test_publish_share_and_audit(self):
         admin, member, visitor = (self.client() for _ in range(3))
-        self.assertIn("原型分享平台", self.request(visitor, "/admin")[0])
+        self.assertIn("标点", self.request(visitor, "/admin")[0])
         self.assertIn("Vue.js v2", self.request(visitor, "/assets/libs.js")[0])
         user = self.request(admin, "/api/auth/login", "POST",
                             {"username":"admin", "password":"test-admin-password"})[0]["user"]
