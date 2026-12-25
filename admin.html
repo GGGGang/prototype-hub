@@ -162,9 +162,17 @@ td.wrap{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260p
 .tag{display:inline-flex;align-items:center;background:var(--color-bg-2);color:var(--color-text-2);border:1px solid var(--color-border);padding:0 6px;border-radius:4px;font-size:12px;line-height:20px;white-space:nowrap}
 .tag.draft{background:var(--color-bg-2);color:var(--color-text-2);border-color:var(--color-border)}
 .tag.live{background:var(--color-success-light);color:var(--color-success);border-color:#AFF0B5}
+.tag.prog{background:#F0F5FF;color:#165DFF;border-color:#ADC6FF}
 .tag.warn{background:var(--color-warning-light);color:var(--color-warning);border-color:#FFD591}
-.tag.defer{background:#F0F5FF;color:#165DFF;border-color:#ADC6FF}
+.tag.defer{background:#FFF7E8;color:#D46B08;border-color:#FFD591}
 .tag.off{background:var(--color-danger-light);color:var(--color-danger);border-color:#FFCFCC}
+.status-tabs{display:flex;align-items:center;gap:22px;border-bottom:1px solid var(--color-border);margin-bottom:12px;overflow-x:auto;flex-shrink:0}
+.status-tab{position:relative;border:0;background:transparent;padding:8px 2px 10px;font-size:13px;color:var(--color-text-2);cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;border-radius:0;transition:color .15s}
+.status-tab:hover{color:var(--color-primary);background:transparent}
+.status-tab.active{color:var(--color-primary);font-weight:600;background:transparent}
+.status-tab.active::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--color-primary);border-radius:2px}
+.status-tab .cnt{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;font-size:11px;line-height:1;background:var(--color-bg-2);color:var(--color-text-3);font-variant-numeric:tabular-nums}
+.status-tab.active .cnt{background:#E8F3FF;color:var(--color-primary)}
 .tag-list{display:inline-flex;align-items:center;gap:4px;flex-wrap:nowrap}
 .ver-cell{display:flex;flex-direction:column;gap:4px}
 .ver-head{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
@@ -627,15 +635,16 @@ input[type=checkbox]{accent-color:var(--color-primary)}
           </div>
 
           <div class="proj-detail">
+            <div class="status-tabs" role="tablist" aria-label="处理状态筛选">
+              <button type="button" class="status-tab" :class="{active:annoStatusFilter===''}" @click="annoStatusFilter='';annoPage=1">全部<span class="cnt">{{ annoTabCounts.all }}</span></button>
+              <button type="button" class="status-tab" :class="{active:annoStatusFilter==='open'}" @click="annoStatusFilter='open';annoPage=1">待处理<span class="cnt">{{ annoTabCounts.open }}</span></button>
+              <button type="button" class="status-tab" :class="{active:annoStatusFilter==='in_progress'}" @click="annoStatusFilter='in_progress';annoPage=1">处理中<span class="cnt">{{ annoTabCounts.in_progress }}</span></button>
+              <button type="button" class="status-tab" :class="{active:annoStatusFilter==='deferred'}" @click="annoStatusFilter='deferred';annoPage=1">滞后处理<span class="cnt">{{ annoTabCounts.deferred }}</span></button>
+              <button type="button" class="status-tab" :class="{active:annoStatusFilter==='resolved'}" @click="annoStatusFilter='resolved';annoPage=1">已完成<span class="cnt">{{ annoTabCounts.resolved }}</span></button>
+            </div>
             <div class="bar">
               <div class="actions" style="flex:1;min-width:0;flex-wrap:wrap;gap:8px;align-items:center">
-                <div class="mode-tabs" role="tablist" aria-label="处理状态筛选">
-                  <button type="button" :class="{active:annoStatusFilter===''}" @click="annoStatusFilter='';annoPage=1">全部 ({{ annoTabCounts.all }})</button>
-                  <button type="button" :class="{active:annoStatusFilter==='open'}" @click="annoStatusFilter='open';annoPage=1">待处理 ({{ annoTabCounts.open }})</button>
-                  <button type="button" :class="{active:annoStatusFilter==='deferred'}" @click="annoStatusFilter='deferred';annoPage=1">滞后处理 ({{ annoTabCounts.deferred }})</button>
-                  <button type="button" :class="{active:annoStatusFilter==='resolved'}" @click="annoStatusFilter='resolved';annoPage=1">已完成 ({{ annoTabCounts.resolved }})</button>
-                </div>
-                <input v-model.trim="annoKeyword" placeholder="搜索描述 / 回复 / 备注人" class="filter-ctrl" @input="annoPage=1">
+                <input v-model.trim="annoKeyword" placeholder="搜索描述 / 回复 / 内部协同 / 备注人" class="filter-ctrl" style="min-width:240px" @input="annoPage=1">
               </div>
               <div style="display:flex;gap:8px;align-items:center">
                 <button type="button" class="primary" @click="openAnnoCreate">+ 代用户录入</button>
@@ -647,9 +656,12 @@ input[type=checkbox]{accent-color:var(--color-primary)}
                 <thead>
                   <tr>
                     <th class="center sticky-left" style="width:64px;min-width:64px">序号</th>
-                    <th class="sticky-left-2" style="min-width:230px">项目 / 来源版本</th>
+                    <th class="sticky-left-2" style="width:150px;min-width:130px;max-width:160px">项目 / 来源版本</th>
+                    <th class="center" style="width:90px;min-width:90px">状态</th>
                     <th>提出客户</th>
                     <th>处理人</th>
+                    <th style="min-width:160px">回复客户</th>
+                    <th style="min-width:160px">内部协同</th>
                     <th>提交时间</th>
                     <th class="center sticky-right" style="width:130px;min-width:130px">操作</th>
                   </tr>
@@ -657,16 +669,32 @@ input[type=checkbox]{accent-color:var(--color-primary)}
                 <tbody>
                   <tr v-for="(row,idx) in pagedAnnotations" :key="row.id">
                     <td class="center sticky-left" style="width:64px;min-width:64px">{{ (annoPage-1)*annoPageSize+idx+1 }}</td>
-                    <td class="sticky-left-2" style="min-width:230px">
-                      <div style="display:flex;align-items:center;gap:6px;white-space:nowrap">
-                        <span>{{ row.project_name }}</span>
-                        <small v-if="row.origin_version_label">{{ row.origin_version_label }}</small>
-                        <span class="tag" :class="annoStatusClass(row.status)">{{ annoStatusText(row.status) }}</span>
-                        <span v-if="row.project_archived" class="tag">已归档</span>
-                      </div>
+                    <td class="sticky-left-2" style="width:150px;min-width:130px;max-width:160px">
+                      <el-tooltip placement="top" :content="row.project_name + (row.origin_version_label ? ' ' + row.origin_version_label : '') + (row.project_archived ? '（已归档）' : '')">
+                        <div style="display:flex;align-items:center;gap:5px;white-space:nowrap;overflow:hidden">
+                          <span class="cell-ellipsis" style="max-width:96px">{{ row.project_name }}</span>
+                          <small v-if="row.origin_version_label" style="flex-shrink:0">{{ row.origin_version_label }}</small>
+                          <span v-if="row.project_archived" class="tag" style="flex-shrink:0">已归档</span>
+                        </div>
+                      </el-tooltip>
+                    </td>
+                    <td class="center" style="width:90px;min-width:90px">
+                      <span class="tag" :class="annoStatusClass(row.status)">{{ annoStatusText(row.status) }}</span>
                     </td>
                     <td>{{ row.author_name || '访客' }}</td>
                     <td><span v-if="row.assignee_name" class="tag">{{ row.assignee_name }}</span><span v-else class="muted">未指派</span></td>
+                    <td>
+                      <el-tooltip v-if="row.reply_note" placement="top" :content="row.reply_note">
+                        <span class="cell-ellipsis" style="max-width:190px">{{ row.reply_note }}</span>
+                      </el-tooltip>
+                      <span v-else class="muted">—</span>
+                    </td>
+                    <td>
+                      <el-tooltip v-if="annoCollabPreview(row)" placement="top" :content="annoCollabPreview(row)">
+                        <span class="cell-ellipsis" style="max-width:190px">{{ annoCollabPreview(row) }}</span>
+                      </el-tooltip>
+                      <span v-else class="muted">—</span>
+                    </td>
                     <td>{{ row.created_at }}</td>
                     <td class="center sticky-right" style="width:130px;min-width:130px">
                       <div class="actions" style="flex-wrap:nowrap;gap:10px;justify-content:center">
@@ -675,7 +703,7 @@ input[type=checkbox]{accent-color:var(--color-primary)}
                       </div>
                     </td>
                   </tr>
-                  <tr v-if="!filteredAnnotations.length"><td colspan="6" class="empty">暂无客户标注记录</td></tr>
+                  <tr v-if="!filteredAnnotations.length"><td colspan="9" class="empty">暂无客户标注记录</td></tr>
                 </tbody>
               </table>
             </div>
@@ -1037,7 +1065,7 @@ input[type=checkbox]{accent-color:var(--color-primary)}
             <textarea v-model.trim="annoReplyDraft" rows="6" placeholder="给客户的答复（选填）" :disabled="!!annoInspect.project_archived" style="flex:1;min-height:120px;resize:vertical"></textarea>
             <div v-if="!annoInspect.project_archived" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:4px">
               <div style="display:inline-flex;border:1px solid var(--color-border);border-radius:6px;overflow:hidden;font-size:12px">
-                <button type="button" v-for="st in [['open','待处理'],['deferred','滞后处理'],['resolved','已完成']]" :key="st[0]"
+                <button type="button" v-for="st in [['open','待处理'],['in_progress','处理中'],['deferred','滞后处理'],['resolved','已完成']]" :key="st[0]"
                         @click="annoStatusDraft=st[0]"
                         :style="{border:0,borderRadius:0,padding:'6px 12px',background:annoStatusDraft===st[0]?'var(--color-primary)':'var(--color-bg-1)',color:annoStatusDraft===st[0]?'#fff':'var(--color-text-2)'}">
                   {{ st[1] }}
@@ -1174,7 +1202,7 @@ input[type=checkbox]{accent-color:var(--color-primary)}
       </div>
       <div style="display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center">
         <div style="display:inline-flex;border:1px solid var(--color-border);border-radius:6px;overflow:hidden;font-size:12px">
-          <button type="button" v-for="st in [['open','待处理'],['deferred','滞后处理'],['resolved','已完成']]" :key="st[0]"
+          <button type="button" v-for="st in [['open','待处理'],['in_progress','处理中'],['deferred','滞后处理'],['resolved','已完成']]" :key="st[0]"
                   @click="annoCreateForm.status=st[0]"
                   :style="{border:0,borderRadius:0,padding:'6px 12px',background:annoCreateForm.status===st[0]?'var(--color-primary)':'var(--color-bg-1)',color:annoCreateForm.status===st[0]?'#fff':'var(--color-text-2)'}">
             {{ st[1] }}
@@ -1383,17 +1411,18 @@ new Vue({
       return this.annotations.filter(row=>{
         if(this.annoProjectId!==null && row.project_id!==this.annoProjectId)return false;
         if(kw){
-          const hay=[row.content,row.reply_note,row.internal_note,row.author_name,row.project_name].join(' ').toLowerCase();
+          const hay=[row.content,row.reply_note,row.internal_note,this.annoCollabPreview(row),row.author_name,row.project_name].join(' ').toLowerCase();
           if(!hay.includes(kw))return false;
         }
         return true;
       });
     },
     annoTabCounts(){
-      const c={all:0,open:0,deferred:0,resolved:0};
+      const c={all:0,open:0,in_progress:0,deferred:0,resolved:0};
       this.annoBaseList.forEach(r=>{
         c.all++;
         if(r.status==='open')c.open++;
+        else if(r.status==='in_progress')c.in_progress++;
         else if(r.status==='deferred')c.deferred++;
         else if(r.status==='resolved')c.resolved++;
       });
@@ -1954,10 +1983,18 @@ new Vue({
     },
     toggleShare(row){return this.action(async()=>{await this.api('/api/shares/'+row.id,'PUT',{is_active:!row.is_active});this.toastSuccess(row.is_active?'链接已失效':'链接已恢复');await this.refresh();});},
     annoStatusText(st){
-      return st==='resolved'?'已完成':(st==='deferred'?'滞后处理':'待处理');
+      return st==='resolved'?'已完成':(st==='deferred'?'滞后处理':(st==='in_progress'?'处理中':'待处理'));
     },
     annoStatusClass(st){
-      return st==='resolved'?'live':(st==='deferred'?'defer':'warn');
+      return st==='resolved'?'live':(st==='deferred'?'defer':(st==='in_progress'?'prog':'off'));
+    },
+    annoCollabPreview(row){
+      const raw=(row&&(row.collab_content||row.internal_note))||'';
+      if(!raw)return '';
+      const hasImg=/<img\b/i.test(raw);
+      const txt=String(raw).replace(/<[^>]+>/g,' ').replace(/&nbsp;/gi,' ').replace(/\s+/g,' ').trim();
+      if(txt)return hasImg?txt+' [图片]':txt;
+      return hasImg?'[图片]':'';
     },
     openAnnoInspect(row){
       this.annoInspect=row;
@@ -2315,7 +2352,7 @@ new Vue({
       if(!this.annoAssigneeDraft){return this.toastError('请选择处理人');}
       return this.action(async()=>{
         await this.api('/api/annotations/'+this.annoInspect.id,'PUT',{status:nextStatus,reply_note:this.annoReplyDraft,assignee_id:this.annoAssigneeDraft||null});
-        this.toastSuccess(nextStatus==='resolved'?'已标记为完成':(nextStatus==='deferred'?'已转为滞后处理（客户待办）':'已更新标注状态'));
+        this.toastSuccess(nextStatus==='resolved'?'已标记为完成':(nextStatus==='deferred'?'已转为滞后处理（客户待办）':(nextStatus==='in_progress'?'已标记为处理中':'已更新标注状态')));
         this.annoDialog=false;
         await this.refresh();
       });

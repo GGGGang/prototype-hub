@@ -14,8 +14,9 @@
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-size:13px;color:var(--text-1);background:var(--bg-canvas)}
 .shell{display:flex;flex-direction:column;height:100vh;width:100vw}
-.toolbar{height:48px;flex:0 0 48px;background:var(--bg-1);border-bottom:1px solid var(--border);padding:0 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;z-index:30}
+.toolbar{position:relative;height:48px;flex:0 0 48px;background:var(--bg-1);border-bottom:1px solid var(--border);padding:0 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;z-index:30}
 .tb-left,.tb-center,.tb-right{display:flex;align-items:center;gap:10px;min-width:0}
+.toolbar .tb-center{position:absolute;left:50%;transform:translateX(-50%);z-index:2}
 .tb-title{font-weight:600;font-size:14px;color:var(--text-1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
 .tag{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:4px;font-size:12px;background:var(--bg-2);color:var(--text-2);white-space:nowrap}
 .tag.blue{background:var(--primary-light);color:var(--primary);font-weight:500}
@@ -35,24 +36,46 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
 .swatch{width:18px;height:18px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px var(--border);cursor:pointer;transition:transform .12s}
 .swatch.active{box-shadow:0 0 0 2px var(--primary);transform:scale(1.12)}
 .workspace{flex:1;min-height:0;position:relative;display:flex}
-.stage{flex:1;min-width:0;position:relative;height:100%;background:#fff}
-.stage iframe{width:100%;height:100%;border:0;display:block}
+.stage{flex:1;min-width:0;position:relative;height:100%;background:#EEF1F5;overflow:hidden;display:flex;align-items:center;justify-content:center;padding:12px}
+.stage.full-mode{background:#fff;padding:0}
+.frame-box{position:relative;overflow:hidden;border-radius:8px;box-shadow:0 6px 24px rgba(15,23,42,.10);border:1px solid #DCE1E8;background:#fff;flex-shrink:0}
+.stage.full-mode .frame-box{width:100%!important;height:100%!important;border-radius:0;box-shadow:none;border:0}
+.stage iframe{border:0;display:block;transform-origin:0 0}
+.size-select{height:30px;min-width:66px;-webkit-appearance:none !important;-moz-appearance:none !important;appearance:none !important;border:1px solid var(--border);border-radius:6px;padding:0 24px 0 10px;font-size:12px;line-height:28px;font-family:inherit;color:var(--text-1);background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2386909C' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E") no-repeat right 7px center;cursor:pointer;margin-left:2px;outline:none;transition:border-color .15s,box-shadow .15s;vertical-align:middle}
+.size-select::-ms-expand{display:none}
+.size-select:hover{border-color:#94BFFF;background-color:var(--bg-2)}
+.size-select:focus{border-color:var(--primary);box-shadow:0 0 0 2px rgba(22,93,255,.12)}
+.tool-icon-btn{width:30px;height:30px;padding:0;justify-content:center;flex-shrink:0}
+.tool-icon-btn svg{width:15px;height:15px;display:block}
+#editor-title{white-space:nowrap;flex-shrink:0}
+.snap-lightbox{position:fixed;inset:0;z-index:120;background:rgba(15,23,42,.88);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:24px;cursor:zoom-out}
+.snap-lightbox.hidden{display:none}
+.snap-lightbox-inner{position:relative;display:inline-flex;align-items:center;justify-content:center;max-width:96vw;max-height:94vh}
+.snap-lightbox-inner img{max-width:96vw;max-height:94vh;object-fit:contain;border-radius:6px;box-shadow:0 12px 40px rgba(0,0,0,.45);display:block;background:#fff}
+.snap-lightbox-inner svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.snap-lightbox-tip{position:fixed;top:16px;right:20px;color:rgba(255,255,255,.85);font-size:12px;background:rgba(0,0,0,.45);padding:5px 12px;border-radius:999px;pointer-events:none}
 .drawer{width:340px;flex:0 0 340px;background:var(--bg-1);border-left:1px solid var(--border);display:flex;flex-direction:column;height:100%;z-index:20}
 .drawer.hidden{display:none}
+.btn-badge{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;font-size:11px;font-weight:600;line-height:1;background:#F2F3F5;color:var(--text-2);font-variant-numeric:tabular-nums;margin-left:1px}
+.btn-badge.has-open{background:#F53F3F;color:#fff}
+.btn.active .btn-badge:not(.has-open){background:#D6E8FF;color:var(--primary)}
 .drawer-head{padding:12px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:8px}
-.drawer-filters{padding:10px 12px;border-bottom:1px solid var(--border);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;background:var(--bg-1)}
+.drawer-filters{padding:10px 10px;border-bottom:1px solid var(--border);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;background:var(--bg-1)}
 .kpi-tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:7px 4px;border:1px solid var(--border);border-radius:6px;background:var(--bg-canvas);cursor:pointer;transition:all .15s;font-family:inherit}
 .kpi-tab:hover{border-color:#94BFFF;background:#F5F8FF}
 .kpi-tab .kpi-num{font-size:16px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums;color:var(--text-1)}
 .kpi-tab .kpi-lbl{font-size:11px;color:var(--text-3);line-height:1.2;white-space:nowrap}
 .kpi-tab[data-filter="all"] .kpi-num{color:#722ED1}
 .kpi-tab[data-filter="open"] .kpi-num{color:#F53F3F}
+.kpi-tab[data-filter="in_progress"] .kpi-num{color:#165DFF}
 .kpi-tab[data-filter="deferred"] .kpi-num{color:#FF7D00}
 .kpi-tab[data-filter="resolved"] .kpi-num{color:#00B42A}
 .kpi-tab[data-filter="all"].active{border-color:#722ED1;background:#F9F0FF;box-shadow:0 0 0 1px rgba(114,46,209,.15)}
 .kpi-tab[data-filter="all"].active .kpi-lbl{color:#722ED1;font-weight:500}
 .kpi-tab[data-filter="open"].active{border-color:#F53F3F;background:#FFECE8;box-shadow:0 0 0 1px rgba(245,63,63,.15)}
 .kpi-tab[data-filter="open"].active .kpi-lbl{color:#F53F3F;font-weight:500}
+.kpi-tab[data-filter="in_progress"].active{border-color:#165DFF;background:#E8F3FF;box-shadow:0 0 0 1px rgba(22,93,255,.15)}
+.kpi-tab[data-filter="in_progress"].active .kpi-lbl{color:#165DFF;font-weight:500}
 .kpi-tab[data-filter="deferred"].active{border-color:#FF7D00;background:#FFF7E8;box-shadow:0 0 0 1px rgba(255,125,0,.15)}
 .kpi-tab[data-filter="deferred"].active .kpi-lbl{color:#FF7D00;font-weight:500}
 .kpi-tab[data-filter="resolved"].active{border-color:#00B42A;background:#E8FFEA;box-shadow:0 0 0 1px rgba(0,180,42,.15)}
@@ -87,11 +110,18 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
 .editor-mask{position:fixed;inset:0;top:48px;z-index:40;background:var(--bg-canvas);display:flex;flex-direction:column}
 .editor-mask.hidden{display:none}
 .editor-bar{height:44px;flex:0 0 44px;background:var(--bg-1);border-bottom:1px solid var(--border);padding:0 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
-.editor-main{flex:1;min-height:0;display:grid;grid-template-columns:1fr 360px}
-.canvas-wrap{position:relative;overflow:auto;padding:16px;display:flex;align-items:center;justify-content:center;background:#E5E6EB}
-.canvas-box{position:relative;display:inline-block;box-shadow:0 8px 24px rgba(0,0,0,.14);border-radius:6px;overflow:hidden;background:#fff;line-height:0}
+.editor-main{flex:1;min-height:0;display:grid;grid-template-columns:1fr 300px}
+.canvas-wrap{position:relative;overflow:hidden;padding:16px;display:flex;align-items:center;justify-content:center;background:#E5E6EB;user-select:none}
+.canvas-box{position:relative;display:inline-block;box-shadow:0 8px 24px rgba(0,0,0,.14);border-radius:6px;overflow:hidden;background:#fff;line-height:0;transform-origin:center center;will-change:transform}
 .canvas-box canvas{display:block;max-width:100%;max-height:calc(100vh - 130px);cursor:crosshair}
-.text-inline{position:absolute;z-index:10;background:transparent;border:0;padding:0;margin:0;font:600 16px Inter,-apple-system,"PingFang SC",sans-serif;line-height:1.35;outline:none;min-width:140px;resize:none;overflow:hidden;white-space:pre-wrap;word-break:break-word;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;caret-color:var(--primary)}
+.canvas-wrap.space-pan,.canvas-wrap.space-pan canvas{cursor:grab !important}
+.canvas-wrap.is-panning,.canvas-wrap.is-panning canvas{cursor:grabbing !important}
+.editor-zoom-bar{position:absolute;right:14px;bottom:14px;z-index:15;display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:8px;background:rgba(255,255,255,.94);backdrop-filter:blur(6px);border:1px solid var(--border);box-shadow:0 4px 12px rgba(15,23,42,.10);font-size:12px}
+.editor-zoom-bar .btn{padding:2px 7px;font-size:12px;height:24px}
+.text-inline{position:absolute;z-index:10;box-sizing:content-box;background:rgba(255,255,255,.18);border:1.5px dashed rgba(22,93,255,.85);border-radius:4px;padding:1px 4px;margin:-2.5px 0 0 -5.5px;font:600 16px Inter,-apple-system,"PingFang SC",sans-serif;line-height:1.35;outline:none;min-width:28px;resize:none;overflow:hidden;white-space:pre-wrap;word-break:break-word;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;caret-color:currentColor;animation:text-focus-pulse 1.1s ease-in-out infinite}
+@keyframes text-focus-pulse{0%,100%{border-color:rgba(22,93,255,.9)}50%{border-color:rgba(22,93,255,.22)}}
+.op-del-fab{position:absolute;z-index:12;width:20px;height:20px;padding:0;border:1.5px solid #fff;border-radius:50%;background:#F53F3F;color:#fff;font-size:13px;font-weight:700;line-height:1;display:none;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 2px 6px rgba(245,63,63,.35);transform:translate(-50%,-50%)}
+.op-del-fab:hover{background:#CB2634;transform:translate(-50%,-50%) scale(1.1)}
 .kbd{font-size:10px;color:var(--text-3);background:var(--bg-2);border:1px solid var(--border);border-radius:3px;padding:0 4px;line-height:14px;font-family:ui-monospace,monospace}
 .btn.active .kbd{background:rgba(22,93,255,.12);color:var(--primary);border-color:rgba(22,93,255,.25)}
 .editor-side{background:var(--bg-1);border-left:1px solid var(--border);padding:16px;display:flex;flex-direction:column;gap:12px;overflow-y:auto}
@@ -119,8 +149,14 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
 .snap-box img{width:100%;height:auto;max-height:calc(92vh - 108px);object-fit:contain;display:block}
 .snap-box svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .toast{position:fixed;top:60px;left:50%;transform:translateX(-50%);z-index:80;background:#1D2129;color:#fff;padding:7px 14px;border-radius:6px;font-size:12px;box-shadow:0 4px 12px rgba(0,0,0,.15);display:none}
+@media (max-width:1440px){
+  .drawer{position:absolute;right:0;top:0;bottom:0;width:min(360px,92vw);box-shadow:-6px 0 24px rgba(0,0,0,.14)}
+}
+@media (max-width:960px){
+  .toolbar .tb-center{position:static;transform:none}
+}
 @media (max-width:820px){
-  .drawer{position:absolute;right:0;top:0;bottom:0;width:min(340px,90vw);box-shadow:-4px 0 16px rgba(0,0,0,.1)}
+  .drawer{width:min(340px,92vw)}
   .editor-main,.modal-body{grid-template-columns:1fr}
   .tb-title{max-width:120px}
 }
@@ -130,7 +166,6 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
 <div class="shell">
   <header class="toolbar">
     <div class="tb-left">
-      <span class="tb-title" id="tb-project">原型评审</span>
       <span class="tag blue" id="tb-version">1.0.0</span>
     </div>
     <div class="tb-center">
@@ -139,24 +174,36 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
         <button type="button" id="mode-annotate">截图标注</button>
       </div>
     </div>
-    <div class="tb-right">
-      <button type="button" class="btn active" id="toggle-drawer">备注列表 (<span id="anno-count">0</span>)</button>
+    <div class="tb-right" style="display:flex;align-items:center;gap:8px">
+      <div class="seg" role="tablist" title="画布显示比例">
+        <button type="button" id="fit-mac" class="active" data-fit="mac">16:10</button>
+        <button type="button" id="fit-43" data-fit="43">4:3</button>
+        <button type="button" id="fit-full" data-fit="full">铺满</button>
+      </div>
+      <button type="button" class="btn" id="toggle-drawer">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span>评审意见</span>
+        <span class="btn-badge" id="anno-count">0</span>
+      </button>
     </div>
   </header>
 
   <div class="workspace">
     <div class="stage" id="stage">
-      <iframe id="proto-frame" sandbox="allow-scripts allow-downloads allow-modals"></iframe>
+      <div class="frame-box" id="frame-box">
+        <iframe id="proto-frame" sandbox="allow-scripts allow-downloads allow-modals"></iframe>
+      </div>
     </div>
 
-    <aside class="drawer" id="drawer">
+    <aside class="drawer hidden" id="drawer">
       <div class="drawer-head">
-        <strong style="font-size:14px">备注列表</strong>
+        <strong style="font-size:14px">评审意见</strong>
         <button type="button" class="btn" id="close-drawer">收起</button>
       </div>
       <div class="drawer-filters">
         <button type="button" class="kpi-tab active" data-filter="all"><span class="kpi-num" id="cnt-all">0</span><span class="kpi-lbl">全部</span></button>
         <button type="button" class="kpi-tab" data-filter="open"><span class="kpi-num" id="cnt-open">0</span><span class="kpi-lbl">待处理</span></button>
+        <button type="button" class="kpi-tab" data-filter="in_progress"><span class="kpi-num" id="cnt-progress">0</span><span class="kpi-lbl">处理中</span></button>
         <button type="button" class="kpi-tab" data-filter="deferred"><span class="kpi-num" id="cnt-deferred">0</span><span class="kpi-lbl">滞后待办</span></button>
         <button type="button" class="kpi-tab" data-filter="resolved"><span class="kpi-num" id="cnt-resolved">0</span><span class="kpi-lbl">已完成</span></button>
       </div>
@@ -165,20 +212,29 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
   </div>
 </div>
 
+<div class="snap-lightbox hidden" id="snap-lightbox">
+  <div class="snap-lightbox-tip">点击空白处或按 ESC 退出全屏</div>
+  <div class="snap-lightbox-inner">
+    <img id="snap-lightbox-img" alt="全屏截图">
+    <svg id="snap-lightbox-svg"></svg>
+  </div>
+</div>
+
 <!-- 定格截图标注画板 -->
 <div class="editor-mask hidden" id="editor-mask">
   <div class="editor-bar">
-    <div class="tb-left">
-      <strong style="font-size:13px" id="editor-title">截图标注画板</strong>
-      <div style="display:flex;align-items:center;gap:6px;padding-left:8px;border-left:1px solid var(--border)">
-        <button type="button" class="btn" data-tool="select" title="快捷键 V 或 1">选择 <span class="kbd">V</span></button>
-        <button type="button" class="btn active" data-tool="rect" title="快捷键 R 或 2">框选框 <span class="kbd">R</span></button>
-        <button type="button" class="btn" data-tool="arrow" title="快捷键 A 或 3">箭头 <span class="kbd">A</span></button>
-        <button type="button" class="btn" data-tool="brush" title="快捷键 B 或 4">画笔 <span class="kbd">B</span></button>
-        <button type="button" class="btn" data-tool="text" title="快捷键 T 或 5（Enter确认，Ctrl/Cmd+Enter换行）">文字 <span class="kbd">T</span></button>
-        <button type="button" class="btn" data-tool="pin" title="快捷键 M 或 6">打点 <span class="kbd">M</span></button>
-        <div class="colors" id="color-swatches"></div>
-        <select id="text-size-select" title="文字字号" style="height:26px;border:1px solid var(--border);border-radius:6px;padding:0 6px;font-size:12px;color:var(--text-1);background:#fff;margin-left:4px">
+    <div class="tb-left" style="gap:10px;flex-wrap:nowrap;min-width:0">
+      <strong style="font-size:13px" id="editor-title">截图标注</strong>
+      <div style="display:flex;align-items:center;gap:5px;padding-left:10px;border-left:1px solid var(--border);flex-wrap:nowrap">
+        <button type="button" class="btn tool-icon-btn" data-tool="select" title="选择 (V / 1)" aria-label="选择"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l7.07 17 2.51-7.39L21 11.07z"/></svg></button>
+        <button type="button" class="btn tool-icon-btn active" data-tool="rect" title="框选框 (R / 2)" aria-label="框选框"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="2"/></svg></button>
+        <button type="button" class="btn tool-icon-btn" data-tool="arrow" title="箭头 (A / 3)" aria-label="箭头"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="19" x2="19" y2="5"/><polyline points="10 5 19 5 19 14"/></svg></button>
+        <button type="button" class="btn tool-icon-btn" data-tool="brush" title="画笔 (B / 4)" aria-label="画笔"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+        <button type="button" class="btn tool-icon-btn" data-tool="text" title="文字 (T / 5，Enter确认，Ctrl/Cmd+Enter换行)" aria-label="文字"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg></button>
+        <button type="button" class="btn tool-icon-btn" data-tool="pin" title="打点 (M / 6)" aria-label="打点"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></button>
+        <span style="width:1px;height:16px;background:var(--border);margin:0 3px;flex-shrink:0"></span>
+        <div class="colors" id="color-swatches" style="margin-left:0"></div>
+        <select id="text-size-select" class="size-select" title="文字字号">
           <option value="12">12px</option>
           <option value="14">14px</option>
           <option value="16" selected>16px</option>
@@ -189,18 +245,25 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
       </div>
     </div>
     <div class="tb-right">
-      <button type="button" class="btn" id="btn-edit-text" disabled>编辑文字</button>
-      <button type="button" class="btn danger" id="btn-del-selected" disabled>删除选中</button>
-      <button type="button" class="btn" id="btn-undo">撤销</button>
+      <button type="button" class="btn" id="btn-undo" title="撤销上一步操作 (⌘Z / Ctrl+Z)">撤销 <span class="kbd">⌘Z</span></button>
       <button type="button" class="btn" id="btn-clear">清空标记</button>
       <button type="button" class="btn" id="btn-recapture">重新截图</button>
     </div>
   </div>
   <div class="editor-main">
-    <div class="canvas-wrap">
+    <div class="canvas-wrap" id="canvas-wrap">
       <div class="canvas-box" id="canvas-box">
         <canvas id="board-canvas"></canvas>
-        <textarea id="text-inline" class="text-inline" rows="1" style="display:none" placeholder="输入文字（Enter确认，Ctrl/Cmd+Enter换行）"></textarea>
+        <textarea id="text-inline" class="text-inline" rows="1" style="display:none"></textarea>
+        <button type="button" id="op-del-fab" class="op-del-fab" title="删除此标记 (Delete / Backspace)" aria-label="删除此标记">×</button>
+      </div>
+      <div class="editor-zoom-bar" id="editor-zoom-bar">
+        <span style="color:var(--text-3);margin-right:2px">⌘+滚轮缩放 · 空格拖动</span>
+        <button type="button" class="btn" id="ed-zoom-out" title="缩小">−</button>
+        <span id="ed-zoom-pct" style="min-width:40px;text-align:center;font-variant-numeric:tabular-nums">100%</span>
+        <button type="button" class="btn" id="ed-zoom-in" title="放大">+</button>
+        <button type="button" class="btn" id="ed-zoom-fit" title="适应当前窗口">适应</button>
+        <button type="button" class="btn" id="ed-zoom-100" title="按截图原始像素 1:1 查看">1:1</button>
       </div>
     </div>
     <div class="editor-side">
@@ -263,11 +326,12 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
         <span id="snap-empty" style="color:var(--text-3)">该条标注未附带截图</span>
         <div id="snap-multi-ctrl" style="position:absolute;left:12px;bottom:12px;display:none;align-items:center;gap:6px;background:rgba(255,255,255,.94);backdrop-filter:blur(6px);border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.08)"></div>
         <div id="snap-ctrl" style="position:absolute;right:12px;bottom:12px;display:none;align-items:center;gap:6px;background:rgba(255,255,255,.92);backdrop-filter:blur(6px);border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.08)">
-          <span style="color:var(--text-3)">⌘+滚轮缩放 · 左键拖动</span>
+          <span style="color:var(--text-3)">⌘+滚轮缩放 · 左键拖动 · 双击全屏</span>
           <button type="button" class="btn" id="snap-zoom-out" style="padding:2px 7px">−</button>
           <span id="snap-zoom-pct" style="min-width:40px;text-align:center;font-variant-numeric:tabular-nums">100%</span>
           <button type="button" class="btn" id="snap-zoom-in" style="padding:2px 7px">+</button>
           <button type="button" class="btn" id="snap-zoom-reset" style="padding:2px 7px">重置</button>
+          <button type="button" class="btn" id="snap-zoom-full" style="padding:2px 7px">全屏</button>
         </div>
       </div>
       <div class="anno-card" style="cursor:default;display:flex;flex-direction:column;gap:14px;padding:14px;align-self:start">
@@ -320,14 +384,14 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
 <script>
 (function(){
   const cfg = window.__REVIEW_CONFIG__ || {};
-  const COLORS = ['#F53F3F','#165DFF','#FF7D00','#00B42A','#722ED1'];
+  const COLORS = ['#F53F3F','#165DFF','#00B42A'];
   const TOOL_NAMES = {select:'选择',rect:'框选',arrow:'箭头',brush:'画笔',text:'文字',pin:'打点'};
   const state = {
     tool: 'rect', color: COLORS[0], fontSize: 16, filter: 'all',
     annotations: [], lastDigest: '', activeId: null, editingId: null,
     pageLabel: '', routeHash: '',
     bgImg: null, rawDataUrl: '', ops: [], selectedIdx: -1,
-    drawing: false, dragging: false, dragLast: null, curOp: null, pendingTextPt: null, editingOpIdx: -1
+    drawing: false, dragging: false, resizing: null, dragLast: null, curOp: null, pendingTextPt: null, editingOpIdx: -1
   };
 
   const el = id => document.getElementById(id);
@@ -336,7 +400,6 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
   const ctx = board.getContext('2d');
   const textInline = el('text-inline');
 
-  el('tb-project').textContent = cfg.projectName || '原型评审';
   el('tb-version').textContent = cfg.versionLabel || '';
   frame.src = '/s/' + encodeURIComponent(cfg.code) + '/raw' + (cfg.rawToken ? ('?rt=' + encodeURIComponent(cfg.rawToken)) : '');
 
@@ -453,7 +516,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
     state.newAttachments = [];
     textInline.style.display = 'none';
     updateSelectionUi();
-    el('editor-title').textContent = titleText || '截图标注画板';
+    el('editor-title').textContent = titleText || '截图标注';
     let savedAuthor = '';
     try { savedAuthor = localStorage.getItem('hub_anno_author') || localStorage.getItem('hub_anno_author_' + cfg.code) || ''; } catch {}
     el('editor-author').value = (authorText !== undefined ? authorText : savedAuthor) || '';
@@ -470,6 +533,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
     el('mode-preview').classList.remove('active');
     el('mode-annotate').classList.add('active');
     el('editor-mask').classList.remove('hidden');
+    resetEditorView();
 
     if (srcUrl) {
       const img = new Image();
@@ -535,15 +599,28 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
     }
   };
 
+  const opDelFab = el('op-del-fab');
   function updateSelectionUi() {
     const has = state.selectedIdx >= 0 && state.ops[state.selectedIdx];
     const isText = has && state.ops[state.selectedIdx].type === 'text';
-    el('btn-del-selected').disabled = !has;
-    el('btn-edit-text').disabled = !isText;
     if (isText) {
       const sz = state.ops[state.selectedIdx].fontSize || 16;
       state.fontSize = sz;
       sizeSelect.value = String(sz);
+    }
+    if (has && state.editingOpIdx < 0) {
+      const b = opBounds(state.ops[state.selectedIdx]);
+      const cw = board.clientWidth || board.width || 1;
+      const ch = board.clientHeight || board.height || 1;
+      const sx = cw / (board.width || 1);
+      const sy = ch / (board.height || 1);
+      const fx = Math.max(12, Math.min(cw - 12, (b.x + b.w) * sx + 6));
+      const fy = Math.max(12, Math.min(ch - 12, b.y * sy - 6));
+      opDelFab.style.left = fx + 'px';
+      opDelFab.style.top = fy + 'px';
+      opDelFab.style.display = 'inline-flex';
+    } else {
+      opDelFab.style.display = 'none';
     }
     board.style.cursor = state.tool === 'select' ? (has ? 'move' : 'default') : (state.tool === 'text' ? 'text' : 'crosshair');
   }
@@ -555,7 +632,8 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
     updateSelectionUi();
     redrawBoard();
   }
-  el('btn-del-selected').onclick = deleteSelectedOp;
+  opDelFab.addEventListener('mousedown', e => e.stopPropagation());
+  opDelFab.onclick = e => { e.stopPropagation(); deleteSelectedOp(); };
 
   const TOOL_GUIDES = {
     select: {
@@ -634,8 +712,49 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
 
   el('btn-undo').onclick = () => { state.ops.pop(); state.selectedIdx = -1; updateSelectionUi(); redrawBoard(); };
   el('btn-clear').onclick = () => { state.ops = []; state.selectedIdx = -1; updateSelectionUi(); redrawBoard(); };
-  el('toggle-drawer').onclick = () => el('drawer').classList.toggle('hidden');
-  el('close-drawer').onclick = () => el('drawer').classList.add('hidden');
+  const stageEl = el('stage');
+  const frameBoxEl = el('frame-box');
+  let fitMode = 'mac'; // 默认贴合 MacBook 16:10 (1440x900)
+  function applyFrameFit() {
+    if (!frame || !stageEl || !frameBoxEl) return;
+    document.querySelectorAll('[data-fit]').forEach(btn => btn.classList.toggle('active', btn.dataset.fit === fitMode));
+    if (fitMode === 'full') {
+      stageEl.classList.add('full-mode');
+      frameBoxEl.style.width = '100%';
+      frameBoxEl.style.height = '100%';
+      frame.style.width = '100%';
+      frame.style.height = '100%';
+      frame.style.transform = 'none';
+      return;
+    }
+    stageEl.classList.remove('full-mode');
+    const baseW = fitMode === '43' ? 1280 : 1440;
+    const baseH = fitMode === '43' ? 960 : 900;
+    const pad = 24;
+    const availW = Math.max(240, (stageEl.clientWidth || window.innerWidth) - pad);
+    const availH = Math.max(200, (stageEl.clientHeight || window.innerHeight) - pad);
+    const scale = Math.min(1, availW / baseW, availH / baseH);
+    const boxW = Math.round(baseW * scale);
+    const boxH = Math.round(baseH * scale);
+    frameBoxEl.style.width = boxW + 'px';
+    frameBoxEl.style.height = boxH + 'px';
+    frame.style.width = baseW + 'px';
+    frame.style.height = baseH + 'px';
+    frame.style.transform = `scale(${scale.toFixed(4)})`;
+  }
+  document.querySelectorAll('[data-fit]').forEach(btn => {
+    btn.onclick = () => { fitMode = btn.dataset.fit; applyFrameFit(); };
+  });
+  window.addEventListener('resize', applyFrameFit);
+  applyFrameFit();
+  el('toggle-drawer').onclick = () => {
+    const hidden = el('drawer').classList.toggle('hidden');
+    el('toggle-drawer').classList.toggle('active', !hidden);
+  };
+  el('close-drawer').onclick = () => {
+    el('drawer').classList.add('hidden');
+    el('toggle-drawer').classList.remove('active');
+  };
   document.querySelectorAll('.drawer-filters [data-filter]').forEach(btn => {
     btn.onclick = () => {
       state.filter = btn.dataset.filter;
@@ -644,14 +763,89 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
     };
   });
 
+  const editorView = {zoom: 1, x: 0, y: 0, spaceDown: false, panning: false, startX: 0, startY: 0};
+  const canvasWrap = el('canvas-wrap');
+  const canvasBox = el('canvas-box');
+  function applyEditorView() {
+    if (!canvasBox) return;
+    canvasBox.style.transform = `translate(${editorView.x}px, ${editorView.y}px) scale(${editorView.zoom})`;
+    const pct = el('ed-zoom-pct');
+    if (pct) pct.textContent = Math.round(editorView.zoom * 100) + '%';
+    if (canvasWrap) {
+      canvasWrap.classList.toggle('space-pan', editorView.spaceDown && !editorView.panning);
+      canvasWrap.classList.toggle('is-panning', editorView.panning);
+    }
+  }
+  function resetEditorView() {
+    editorView.zoom = 1; editorView.x = 0; editorView.y = 0; editorView.panning = false;
+    applyEditorView();
+  }
+  function isTypingInField(target) {
+    if (!target) return false;
+    const tag = (target.tagName || '').toLowerCase();
+    return tag === 'input' || tag === 'textarea' || tag === 'select' || target.isContentEditable;
+  }
+  el('editor-zoom-bar').addEventListener('mousedown', e => e.stopPropagation());
+  el('ed-zoom-out').onclick = () => { editorView.zoom = Number(Math.max(0.5, editorView.zoom - 0.25).toFixed(2)); applyEditorView(); };
+  el('ed-zoom-in').onclick = () => { editorView.zoom = Number(Math.min(4, editorView.zoom + 0.25).toFixed(2)); applyEditorView(); };
+  el('ed-zoom-fit').onclick = resetEditorView;
+  el('ed-zoom-100').onclick = () => {
+    const baseW = board.clientWidth || 1;
+    const natW = (state.bgImg && state.bgImg.naturalWidth) || board.width || baseW;
+    editorView.zoom = Number(Math.max(0.5, Math.min(4, natW / baseW)).toFixed(2));
+    editorView.x = 0; editorView.y = 0;
+    applyEditorView();
+  };
+  canvasWrap.addEventListener('wheel', e => {
+    if (!e.metaKey && !e.ctrlKey) return;
+    e.preventDefault();
+    const step = Math.max(-0.12, Math.min(0.12, -e.deltaY * 0.0018));
+    editorView.zoom = Number(Math.max(0.5, Math.min(4, editorView.zoom * (1 + step))).toFixed(3));
+    applyEditorView();
+  }, {passive: false});
+  canvasWrap.addEventListener('mousedown', e => {
+    if (e.button === 1 || (e.button === 0 && editorView.spaceDown)) {
+      e.preventDefault();
+      editorView.panning = true;
+      editorView.startX = e.clientX - editorView.x;
+      editorView.startY = e.clientY - editorView.y;
+      applyEditorView();
+    }
+  });
+  window.addEventListener('mousemove', e => {
+    if (!editorView.panning) return;
+    editorView.x = e.clientX - editorView.startX;
+    editorView.y = e.clientY - editorView.startY;
+    applyEditorView();
+  });
+  window.addEventListener('mouseup', () => {
+    if (!editorView.panning) return;
+    editorView.panning = false;
+    applyEditorView();
+  });
+  window.addEventListener('keydown', e => {
+    if (el('editor-mask').classList.contains('hidden')) return;
+    if (e.code === 'Space' && !isTypingInField(e.target)) {
+      e.preventDefault();
+      if (!editorView.spaceDown) { editorView.spaceDown = true; applyEditorView(); }
+    }
+  });
+  window.addEventListener('keyup', e => {
+    if (e.code === 'Space' && editorView.spaceDown) {
+      editorView.spaceDown = false; editorView.panning = false;
+      applyEditorView();
+    }
+  });
+
   function canvasPt(e) {
     const r = board.getBoundingClientRect();
     const sx = board.width / (r.width || 1), sy = board.height / (r.height || 1);
+    const z = editorView.zoom || 1;
     return {
       x: Math.max(0, Math.min(board.width, (e.clientX - r.left) * sx)),
       y: Math.max(0, Math.min(board.height, (e.clientY - r.top) * sy)),
-      cssX: e.clientX - r.left,
-      cssY: e.clientY - r.top
+      cssX: (e.clientX - r.left) / z,
+      cssY: (e.clientY - r.top) / z
     };
   }
 
@@ -701,18 +895,19 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
       const baseFs = op.fontSize || 16;
       const fs = Math.round(baseFs * sc);
       const font = `600 ${fs}px Inter, -apple-system, "PingFang SC", sans-serif`;
-      const maxW = op.maxW ? op.maxW * sc : Math.max(120 * sc, board.width - op.x - 12 * sc);
+      const maxW = op.maxW ? op.maxW : Math.max(120 * sc, board.width - op.x - 12 * sc);
       const lines = wrapTextLines(op.text, maxW, font);
-      const lh = Math.round(fs * 1.35);
+      const lh = fs * 1.35;
       ctx.font = font;
-      ctx.textBaseline = 'top';
+      ctx.textBaseline = 'middle';
       ctx.lineWidth = 3.5 * sc;
       ctx.lineJoin = 'round';
       ctx.strokeStyle = 'rgba(255,255,255,0.94)';
       lines.forEach((ln, idx) => {
-        ctx.strokeText(ln, op.x, op.y + idx * lh);
+        const ly = op.y + idx * lh + lh / 2;
+        ctx.strokeText(ln, op.x, ly);
         ctx.fillStyle = op.color;
-        ctx.fillText(ln, op.x, op.y + idx * lh);
+        ctx.fillText(ln, op.x, ly);
       });
     } else if (op.type === 'pin') {
       ctx.beginPath();
@@ -764,18 +959,21 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
       return {x: minX, y: minY, w: Math.max(8, maxX - minX), h: Math.max(8, maxY - minY)};
     }
     if (op.type === 'text' && op.text) {
+      const sc = boardScale();
       const baseFs = op.fontSize || 16;
-      const font = `600 ${baseFs}px Inter, -apple-system, "PingFang SC", sans-serif`;
-      const maxW = op.maxW || Math.max(120, board.width - op.x - 12);
+      const fs = Math.round(baseFs * sc);
+      const font = `600 ${fs}px Inter, -apple-system, "PingFang SC", sans-serif`;
+      const maxW = op.maxW ? op.maxW : Math.max(120 * sc, board.width - op.x - 12 * sc);
       const lines = wrapTextLines(op.text, maxW, font);
-      const lh = Math.round(baseFs * 1.35);
+      const lh = fs * 1.35;
       ctx.save(); ctx.font = font;
-      let maxLineW = 16;
+      let maxLineW = 16 * sc;
       lines.forEach(ln => { maxLineW = Math.max(maxLineW, ctx.measureText(ln).width); });
       ctx.restore();
       return {x: op.x, y: op.y, w: maxLineW, h: Math.max(lh, lines.length * lh)};
     }
-    return {x: op.x - 13, y: op.y - 13, w: 26, h: 26};
+    const sc = boardScale();
+    return {x: op.x - 13 * sc, y: op.y - 13 * sc, w: 26 * sc, h: 26 * sc};
   }
 
   function distToSegment(px, py, x1, y1, x2, y2) {
@@ -808,10 +1006,28 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
     else if (op.type === 'brush') { op.points = op.points.map(p => [p[0] + dx, p[1] + dy]); }
   }
 
+  function rectHandles(op) {
+    return [
+      {id: 'tl', x: op.x, y: op.y, cursor: 'nwse-resize'},
+      {id: 'tr', x: op.x + op.w, y: op.y, cursor: 'nesw-resize'},
+      {id: 'bl', x: op.x, y: op.y + op.h, cursor: 'nesw-resize'},
+      {id: 'br', x: op.x + op.w, y: op.y + op.h, cursor: 'nwse-resize'}
+    ];
+  }
+  function hitRectHandle(op, px, py) {
+    if (!op || op.type !== 'rect') return null;
+    const tol = 10 * boardScale();
+    for (const h of rectHandles(op)) {
+      if (Math.hypot(px - h.x, py - h.y) <= tol) return h;
+    }
+    return null;
+  }
+
   function redrawBoard() {
     ctx.clearRect(0, 0, board.width, board.height);
     if (state.bgImg) ctx.drawImage(state.bgImg, 0, 0, board.width, board.height);
     else { ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, board.width, board.height); }
+    const sc = boardScale();
     let pinIdx = 0;
     state.ops.forEach((op, idx) => {
       if (idx === state.editingOpIdx) return;
@@ -821,9 +1037,22 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
         const b = opBounds(op);
         ctx.save();
         ctx.strokeStyle = '#165DFF';
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([5, 4]);
-        ctx.strokeRect(b.x - 4, b.y - 4, b.w + 8, b.h + 8);
+        ctx.lineWidth = 1.5 * sc;
+        ctx.setLineDash([5 * sc, 4 * sc]);
+        ctx.strokeRect(b.x - 4 * sc, b.y - 4 * sc, b.w + 8 * sc, b.h + 8 * sc);
+        if (op.type === 'rect') {
+          ctx.setLineDash([]);
+          const hs = 8 * sc;
+          rectHandles(op).forEach(h => {
+            ctx.fillStyle = '#FFFFFF';
+            ctx.strokeStyle = '#165DFF';
+            ctx.lineWidth = 1.8 * sc;
+            ctx.beginPath();
+            ctx.rect(h.x - hs / 2, h.y - hs / 2, hs, hs);
+            ctx.fill();
+            ctx.stroke();
+          });
+        }
         ctx.restore();
       }
     });
@@ -831,8 +1060,17 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
   }
 
   board.addEventListener('mousedown', e => {
+    if (editorView.spaceDown || e.button === 1 || editorView.panning) return;
     const pt = canvasPt(e);
     if (state.tool === 'select') {
+      if (state.selectedIdx >= 0 && state.ops[state.selectedIdx] && state.ops[state.selectedIdx].type === 'rect') {
+        const hd = hitRectHandle(state.ops[state.selectedIdx], pt.x, pt.y);
+        if (hd) {
+          const ro = state.ops[state.selectedIdx];
+          state.resizing = {handle: hd.id, orig: {x: ro.x, y: ro.y, w: ro.w, h: ro.h}};
+          return;
+        }
+      }
       let hit = -1;
       for (let i = state.ops.length - 1; i >= 0; i--) {
         if (hitTestOp(state.ops[i], pt.x, pt.y)) { hit = i; break; }
@@ -844,28 +1082,72 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
       redrawBoard();
       return;
     }
+    if (state.tool === 'rect') {
+      if (state.selectedIdx >= 0 && state.ops[state.selectedIdx] && state.ops[state.selectedIdx].type === 'rect') {
+        const hd = hitRectHandle(state.ops[state.selectedIdx], pt.x, pt.y);
+        if (hd) {
+          const ro = state.ops[state.selectedIdx];
+          state.resizing = {handle: hd.id, orig: {x: ro.x, y: ro.y, w: ro.w, h: ro.h}};
+          return;
+        }
+      }
+      for (let i = state.ops.length - 1; i >= 0; i--) {
+        const op = state.ops[i];
+        if (op.type === 'rect' && hitTestOp(op, pt.x, pt.y)) {
+          state.selectedIdx = i;
+          state.dragging = true;
+          state.dragLast = pt;
+          updateSelectionUi();
+          redrawBoard();
+          return;
+        }
+      }
+    }
     if (state.tool === 'text') {
       if (textInline.style.display !== 'none') commitTextMark();
-      const r = board.getBoundingClientRect();
-      const cssScale = (r.height || board.height) / (board.height || 1);
-      const safeCssX = Math.min(pt.cssX, Math.max(10, board.clientWidth - 180));
-      const safeCssY = Math.min(Math.max(2, pt.cssY - 9 * cssScale), Math.max(10, board.clientHeight - 28));
-      const maxCssW = Math.max(140, board.clientWidth - safeCssX - 12);
-      const logicX = safeCssX / ((r.width || board.width) / (board.width || 1));
-      const logicMaxW = maxCssW / ((r.width || board.width) / (board.width || 1));
+      // 文字工具状态下，点击已有文字直接进入编辑态
+      for (let i = state.ops.length - 1; i >= 0; i--) {
+        if (state.ops[i].type === 'text' && hitTestOp(state.ops[i], pt.x, pt.y)) {
+          openTextEditorForOp(i);
+          return;
+        }
+      }
+      const cw = board.clientWidth || board.width || 1;
+      const ch = board.clientHeight || board.height || 1;
+      const scaleX = cw / (board.width || 1);
+      const scaleY = ch / (board.height || 1);
+      const safeCssX = Math.max(4, Math.min(pt.cssX, Math.max(10, cw - 160)));
+      const safeCssY = Math.max(2, Math.min(pt.cssY, Math.max(10, ch - 28)));
+      const maxCssW = Math.max(120, cw - safeCssX - 8);
+      const logicX = safeCssX / scaleX;
+      const logicY = safeCssY / scaleY;
+      const logicMaxW = maxCssW / scaleX;
       state.editingOpIdx = -1;
-      state.pendingTextPt = {x: logicX, y: Math.max(0, pt.y - 9), maxW: logicMaxW};
+      state.pendingTextPt = {x: logicX, y: logicY, maxW: logicMaxW};
       textInline.style.color = state.color;
-      textInline.style.fontSize = Math.max(12, Math.round(state.fontSize * cssScale)) + 'px';
+      textInline.style.fontSize = state.fontSize + 'px';
       textInline.style.left = safeCssX + 'px';
       textInline.style.top = safeCssY + 'px';
-      textInline.style.width = maxCssW + 'px';
+      textInline.style.width = '48px';
       textInline.style.maxWidth = maxCssW + 'px';
+      textInline.dataset.maxCssW = String(maxCssW);
       textInline.style.height = 'auto';
       textInline.style.display = 'block';
       textInline.value = '';
-      setTimeout(() => { textInline.focus(); textInline.style.height = textInline.scrollHeight + 'px'; }, 0);
+      setTimeout(() => { textInline.focus(); autoSizeTextInline(); }, 0);
       return;
+    }
+    if (state.tool === 'arrow' || state.tool === 'brush' || state.tool === 'pin') {
+      for (let i = state.ops.length - 1; i >= 0; i--) {
+        if (state.ops[i].type === state.tool && hitTestOp(state.ops[i], pt.x, pt.y)) {
+          state.selectedIdx = i;
+          state.dragging = true;
+          state.dragLast = pt;
+          updateSelectionUi();
+          redrawBoard();
+          return;
+        }
+      }
     }
     if (state.tool === 'pin') {
       state.ops.push({type: 'pin', color: state.color, x: pt.x, y: pt.y});
@@ -884,11 +1166,38 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
 
   board.addEventListener('mousemove', e => {
     const pt = canvasPt(e);
+    if (state.resizing && state.selectedIdx >= 0 && state.ops[state.selectedIdx]) {
+      const op = state.ops[state.selectedIdx];
+      const o = state.resizing.orig;
+      const hd = state.resizing.handle;
+      let x1 = o.x, y1 = o.y, x2 = o.x + o.w, y2 = o.y + o.h;
+      if (hd === 'tl') { x1 = pt.x; y1 = pt.y; }
+      else if (hd === 'tr') { x2 = pt.x; y1 = pt.y; }
+      else if (hd === 'bl') { x1 = pt.x; y2 = pt.y; }
+      else if (hd === 'br') { x2 = pt.x; y2 = pt.y; }
+      op.x = Math.min(x1, x2);
+      op.y = Math.min(y1, y2);
+      op.w = Math.max(12, Math.abs(x2 - x1));
+      op.h = Math.max(12, Math.abs(y2 - y1));
+      updateSelectionUi();
+      redrawBoard();
+      return;
+    }
     if (state.dragging && state.selectedIdx >= 0) {
       moveOp(state.ops[state.selectedIdx], pt.x - state.dragLast.x, pt.y - state.dragLast.y);
       state.dragLast = pt;
+      updateSelectionUi();
       redrawBoard();
       return;
+    }
+    if (!state.drawing && !editorView.spaceDown) {
+      let cur = state.tool === 'select' ? 'default' : (state.tool === 'text' ? 'text' : 'crosshair');
+      if ((state.tool === 'select' || state.tool === 'rect') && state.selectedIdx >= 0 && state.ops[state.selectedIdx] && state.ops[state.selectedIdx].type === 'rect') {
+        const hd = hitRectHandle(state.ops[state.selectedIdx], pt.x, pt.y);
+        if (hd) cur = hd.cursor;
+        else if (state.tool === 'rect' && hitTestOp(state.ops[state.selectedIdx], pt.x, pt.y)) cur = 'move';
+      }
+      board.style.cursor = cur;
     }
     if (!state.drawing || !state.curOp) return;
     if (state.curOp.type === 'rect') {
@@ -906,6 +1215,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
   });
 
   window.addEventListener('mouseup', () => {
+    if (state.resizing) { state.resizing = null; redrawBoard(); return; }
     if (state.dragging) { state.dragging = false; return; }
     if (!state.drawing || !state.curOp) return;
     state.drawing = false;
@@ -929,33 +1239,33 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
     const op = state.ops[idx];
     if (!op || op.type !== 'text') return;
     if (textInline.style.display !== 'none') commitTextMark();
-    const r = board.getBoundingClientRect();
-    const scaleX = (r.width || board.width) / (board.width || 1);
-    const scaleY = (r.height || board.height) / (board.height || 1);
+    const cw = board.clientWidth || board.width || 1;
+    const ch = board.clientHeight || board.height || 1;
+    const scaleX = cw / (board.width || 1);
+    const scaleY = ch / (board.height || 1);
     const sz = op.fontSize || 16;
     state.fontSize = sz;
     sizeSelect.value = String(sz);
     state.editingOpIdx = idx;
-    state.pendingTextPt = {x: op.x, y: op.y, maxW: op.maxW || Math.max(120, board.width - op.x - 12)};
-    const cssX = Math.max(10, op.x * scaleX);
+    const maxWLogic = op.maxW || Math.max(120, board.width - op.x - 12);
+    state.pendingTextPt = {x: op.x, y: op.y, maxW: maxWLogic};
+    const cssX = Math.max(4, op.x * scaleX);
     const cssY = Math.max(2, op.y * scaleY);
-    const maxCssW = Math.max(140, (state.pendingTextPt.maxW * scaleX));
+    const maxCssW = Math.max(120, maxWLogic * scaleX);
     textInline.style.color = op.color || state.color;
-    textInline.style.fontSize = Math.max(12, Math.round(sz * scaleY)) + 'px';
+    textInline.style.fontSize = sz + 'px';
     textInline.style.left = cssX + 'px';
     textInline.style.top = cssY + 'px';
-    textInline.style.width = maxCssW + 'px';
+    textInline.style.width = '48px';
     textInline.style.maxWidth = maxCssW + 'px';
+    textInline.dataset.maxCssW = String(maxCssW);
     textInline.style.height = 'auto';
     textInline.style.display = 'block';
     textInline.value = op.text || '';
     redrawBoard();
-    setTimeout(() => { textInline.focus(); textInline.style.height = textInline.scrollHeight + 'px'; }, 0);
+    setTimeout(() => { textInline.focus(); autoSizeTextInline(); }, 0);
+    updateSelectionUi();
   }
-
-  el('btn-edit-text').onclick = () => {
-    if (state.selectedIdx >= 0) openTextEditorForOp(state.selectedIdx);
-  };
 
   board.addEventListener('dblclick', e => {
     const pt = canvasPt(e);
@@ -997,10 +1307,26 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
     }
     state.pendingTextPt = null;
   }
-  textInline.addEventListener('input', () => {
+  function autoSizeTextInline() {
+    if (textInline.style.display === 'none') return;
+    const maxW = Number(textInline.dataset.maxCssW || 320);
+    const fs = parseFloat(textInline.style.fontSize) || state.fontSize || 16;
+    const measureCanvas = autoSizeTextInline._c || (autoSizeTextInline._c = document.createElement('canvas'));
+    const mctx = measureCanvas.getContext('2d');
+    mctx.font = `600 ${fs}px Inter, -apple-system, "PingFang SC", sans-serif`;
+    const lines = String(textInline.value || '').split('\n');
+    let widest = 0;
+    for (const ln of lines) {
+      const w = mctx.measureText(ln).width;
+      if (w > widest) widest = w;
+    }
+    const minW = Math.max(40, Math.round(fs * 2.2));
+    const targetW = widest > 0 ? Math.min(maxW, Math.max(minW, Math.ceil(widest) + 18)) : minW;
+    textInline.style.width = targetW + 'px';
     textInline.style.height = 'auto';
     textInline.style.height = textInline.scrollHeight + 'px';
-  });
+  }
+  textInline.addEventListener('input', autoSizeTextInline);
   textInline.addEventListener('blur', commitTextMark);
   textInline.addEventListener('keydown', e => {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || e.shiftKey)) {
@@ -1019,8 +1345,9 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
   const SHORTCUT_MAP = {v:'select','1':'select',r:'rect','2':'rect',a:'arrow','3':'arrow',b:'brush',p:'brush','4':'brush',t:'text','5':'text',m:'pin','6':'pin'};
   window.addEventListener('keydown', e => {
     if (el('editor-mask').classList.contains('hidden')) return;
-    if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+    const ae = document.activeElement;
+    if (ae && (['INPUT', 'TEXTAREA', 'SELECT'].includes(ae.tagName) || ae.isContentEditable)) return;
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key.toLowerCase() === 'z' || e.code === 'KeyZ')) {
       e.preventDefault();
       el('btn-undo').click();
       return;
@@ -1178,6 +1505,27 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
   el('snap-zoom-out').onclick = e => { e.stopPropagation(); snapView.zoom = Number(Math.max(0.6, snapView.zoom - 0.2).toFixed(2)); applySnapView(); };
   el('snap-zoom-in').onclick = e => { e.stopPropagation(); snapView.zoom = Number(Math.min(4, snapView.zoom + 0.2).toFixed(2)); applySnapView(); };
   el('snap-zoom-reset').onclick = e => { e.stopPropagation(); resetSnapView(); };
+  function openSnapLightbox() {
+    if (!snapView.hasImg) return;
+    const lb = el('snap-lightbox');
+    const lbImg = el('snap-lightbox-img');
+    const lbSvg = el('snap-lightbox-svg');
+    lbImg.src = el('snap-img').src;
+    const srcSvg = el('snap-svg');
+    lbSvg.setAttribute('viewBox', srcSvg.getAttribute('viewBox') || '0 0 100 100');
+    lbSvg.setAttribute('preserveAspectRatio', srcSvg.getAttribute('preserveAspectRatio') || 'none');
+    lbSvg.innerHTML = srcSvg.innerHTML;
+    lb.classList.remove('hidden');
+  }
+  function closeSnapLightbox() {
+    el('snap-lightbox').classList.add('hidden');
+  }
+  el('snap-zoom-full').onclick = e => { e.stopPropagation(); openSnapLightbox(); };
+  el('snap-box').addEventListener('dblclick', () => { openSnapLightbox(); });
+  el('snap-lightbox').addEventListener('click', closeSnapLightbox);
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !el('snap-lightbox').classList.contains('hidden')) closeSnapLightbox();
+  });
   el('snap-ctrl').addEventListener('mousedown', e => e.stopPropagation());
   el('snap-box').addEventListener('wheel', e => {
     if (!snapView.hasImg || (!e.metaKey && !e.ctrlKey)) return;
@@ -1251,8 +1599,8 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
       el('snap-ctrl').style.display = 'none';
       multiCtrl.style.display = 'none';
     }
-    el('snap-status').textContent = item.status === 'resolved' ? '已完成' : (item.status === 'deferred' ? '滞后待办' : '待处理');
-    el('snap-status').className = 'tag ' + (item.status === 'resolved' ? 'green' : (item.status === 'deferred' ? 'defer' : 'warn'));
+    el('snap-status').textContent = item.status === 'resolved' ? '已完成' : (item.status === 'deferred' ? '滞后待办' : (item.status === 'in_progress' ? '处理中' : '待处理'));
+    el('snap-status').className = 'tag ' + (item.status === 'resolved' ? 'green' : (item.status === 'deferred' ? 'defer' : (item.status === 'in_progress' ? '' : 'warn')));
     el('snap-meta').textContent = (item.author_name || '访客') + ' · ' + item.created_at;
     const sc = el('snap-content');
     if (!renderRichInto(sc, item)) {
@@ -1325,11 +1673,15 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
   function renderDrawer() {
     const allCnt = state.annotations.length;
     const openCnt = state.annotations.filter(a => a.status === 'open').length;
+    const progCnt = state.annotations.filter(a => a.status === 'in_progress').length;
     const deferCnt = state.annotations.filter(a => a.status === 'deferred').length;
     const resCnt = state.annotations.filter(a => a.status === 'resolved').length;
-    el('anno-count').textContent = String(allCnt);
+    const cntBadge = el('anno-count');
+    cntBadge.textContent = String(allCnt);
+    cntBadge.classList.toggle('has-open', openCnt > 0);
     if (el('cnt-all')) el('cnt-all').textContent = String(allCnt);
     if (el('cnt-open')) el('cnt-open').textContent = String(openCnt);
+    if (el('cnt-progress')) el('cnt-progress').textContent = String(progCnt);
     if (el('cnt-deferred')) el('cnt-deferred').textContent = String(deferCnt);
     if (el('cnt-resolved')) el('cnt-resolved').textContent = String(resCnt);
     const box = el('drawer-list');
@@ -1344,7 +1696,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
       card.className = 'anno-card' + (item.id === state.activeId ? ' active' : '');
       card.onclick = () => openSnapModal(item);
       const originTag = item.is_inherited ? `<span class="tag warn">来自 ${escapeHtml(item.origin_version_label || '上一版')}</span>` : '';
-      const dotColor = item.status === 'resolved' ? '#00B42A' : (item.status === 'deferred' ? '#FF7D00' : '#F53F3F');
+      const dotColor = item.status === 'resolved' ? '#00B42A' : (item.status === 'deferred' ? '#FF7D00' : (item.status === 'in_progress' ? '#165DFF' : '#F53F3F'));
       const snapCnt = item.snapshot_count || (item.has_snapshot ? 1 : 0);
       const thumbBadge = snapCnt > 1 ? `<span style="position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.62);color:#fff;font-size:11px;padding:1px 6px;border-radius:4px">共 ${snapCnt} 张</span>` : '';
       const thumbHtml = item.has_snapshot ? `<div class="anno-thumb"><img src="/s/${encodeURIComponent(cfg.code)}/snapshots/${item.id}.jpg?v=${encodeURIComponent(item.updated_at||'')}" alt="缩略图">${thumbBadge}</div>` : '';
