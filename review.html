@@ -35,6 +35,11 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
 .btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
 .btn.primary:hover{background:var(--primary-hover)}
 .btn.danger{color:var(--danger)}
+.defer-pill{height:26px;padding:0 10px;border-radius:999px;border:1px solid #FFD591;background:#FFF7E8;color:#D46B08;font-size:12px;font-weight:500;display:inline-flex;align-items:center;gap:5px;cursor:pointer;white-space:nowrap;transition:all .15s}
+.defer-pill:hover{background:#FFE7BA;border-color:#FF7D00;color:#AD4E00}
+.defer-pill.hidden{display:none}
+.anno-card.is-deferred{border-left:3px solid #FF7D00}
+.anno-defer-tip{margin-top:8px;padding:5px 8px;border-radius:4px;background:#FFF7E8;border:1px solid #FFE7BA;color:#AD4E00;font-size:11.5px;line-height:1.45}
 .colors{display:flex;align-items:center;gap:5px;margin-left:4px}
 .swatch{width:18px;height:18px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px var(--border);cursor:pointer;transition:transform .12s}
 .swatch.active{box-shadow:0 0 0 2px var(--primary);transform:scale(1.12)}
@@ -181,6 +186,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
       <div class="tb-brand">
         <img src="/assets/favicon.svg" alt="标点" title="标点 · MarkDot">
         <span class="tag blue" id="tb-version">1.0.0</span>
+        <button type="button" class="defer-pill hidden" id="defer-pill" title="点击查看等待您补充的评审意见"></button>
       </div>
     </div>
     <div class="tb-center">
@@ -1731,6 +1737,19 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
     if (el('cnt-deferred')) el('cnt-deferred').textContent = String(deferCnt);
     if (el('cnt-backlog')) el('cnt-backlog').textContent = String(backlogCnt);
     if (el('cnt-resolved')) el('cnt-resolved').textContent = String(resCnt);
+    const deferPill = el('defer-pill');
+    if (deferPill) {
+      if (deferCnt > 0) {
+        deferPill.textContent = `● ${deferCnt} 条待您补充`;
+        deferPill.classList.remove('hidden');
+        if (!state.deferNotified) {
+          state.deferNotified = true;
+          setTimeout(() => toast(`有 ${deferCnt} 条评审意见等待您补充，点击左上角提示查看`), 600);
+        }
+      } else {
+        deferPill.classList.add('hidden');
+      }
+    }
     const box = el('drawer-list');
     const kw = (el('drawer-search') && el('drawer-search').value || '').trim().toLowerCase();
     const list = state.annotations.filter(a => {
@@ -1748,7 +1767,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
     box.innerHTML = '';
     list.forEach((item, idx) => {
       const card = document.createElement('div');
-      card.className = 'anno-card' + (item.id === state.activeId ? ' active' : '');
+      card.className = 'anno-card' + (item.id === state.activeId ? ' active' : '') + (item.status === 'deferred' ? ' is-deferred' : '');
       card.onclick = () => openSnapModal(item);
       const originTag = item.is_inherited ? `<span class="tag warn">来自 ${escapeHtml(item.origin_version_label || '上一版')}</span>` : '';
       const dotColor = item.status === 'resolved' ? '#00B42A' : (item.status === 'deferred' ? '#FF7D00' : (item.status === 'backlog' ? '#722ED1' : (item.status === 'in_progress' ? '#165DFF' : '#F53F3F')));
@@ -1772,6 +1791,7 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
         <div class="anno-content" style="margin-top:6px"></div>
         ${attsHtml}
         ${item.reply_note ? `<div class="anno-reply"></div>` : ''}
+        ${item.status === 'deferred' ? `<div class="anno-defer-tip">请补充相关材料或确认后，点击下方「移交待处理」</div>` : ''}
         ${hasOps ? `<div class="anno-ops"><span class="op-btns" style="display:flex;gap:6px"></span></div>` : ''}`;
       const cEl = card.querySelector('.anno-content');
       if (!renderRichInto(cEl, item)) cEl.style.display = 'none';
@@ -1822,6 +1842,14 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;font-family:Inter,-appl
     } catch (err) { if (!silent) toast(err.message || '加载备注失败'); }
   }
 
+  if (el('defer-pill')) {
+    el('defer-pill').addEventListener('click', () => {
+      el('drawer').classList.remove('hidden');
+      state.filter = 'deferred';
+      document.querySelectorAll('.kpi-tab').forEach(b => b.classList.toggle('active', b.dataset.filter === 'deferred'));
+      renderDrawer();
+    });
+  }
   if (el('drawer-search')) el('drawer-search').addEventListener('input', renderDrawer);
   loadAnnotations();
   setInterval(() => { if (!document.hidden) loadAnnotations(true); }, 5000);

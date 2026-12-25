@@ -97,6 +97,15 @@ class ShareRoutesMixin:
             row.pop("internal_note", None)
             row.pop("assignee_id", None)
             row.pop("assignee_name", None)
+            row.pop("categories_json", None)
+            row.pop("categories", None)
+        else:
+            raw_cats = row.pop("categories_json", "[]") or "[]"
+            try:
+                parsed_cats = json.loads(raw_cats)
+                row["categories"] = [str(c).strip() for c in parsed_cats if str(c).strip()] if isinstance(parsed_cats, list) else []
+            except Exception:
+                row["categories"] = []
         return row
 
     def _authorize_share_visitor(self, conn: sqlite3.Connection, code: str):

@@ -1364,14 +1364,24 @@ class AdminRoutesMixin:
             assignee_name = arow["display_name"] or arow["username"]
             status_val = body.get("status") if body.get("status") in ("open", "in_progress", "deferred", "backlog", "resolved") else "open"
             reply_note = (body.get("reply_note") or "").strip()[:1000]
+            raw_cats = body.get("categories")
+            clean_cats = []
+            if isinstance(raw_cats, list):
+                seen_c = set()
+                for c in raw_cats:
+                    cs = str(c).strip()[:20]
+                    if cs and cs not in seen_c and len(clean_cats) < 10:
+                        seen_c.add(cs)
+                        clean_cats.append(cs)
+            categories_json = json.dumps(clean_cats, ensure_ascii=False)
             ts = now_str()
             handled_by = assignee_name if status_val in ("in_progress", "deferred", "backlog", "resolved") or reply_note else ""
             handled_at = ts if handled_by else None
             cur = conn.execute(
                 """INSERT INTO share_annotations
-                   (project_id, origin_version_id, target_version_id, share_id, author_name, tool_type, color, shape_json, content, content_html, page_label, route_hash, viewport_w, viewport_h, status, reply_note, handled_by, handled_at, assignee_id, assignee_name, extra_snapshots_json, created_at, updated_at)
-                   VALUES (?, ?, ?, ?, ?, 'pin', '#165DFF', '{}', ?, '', '微信/IM同步', '', 0, 0, ?, ?, ?, ?, ?, ?, '[]', ?, ?)""",
-                (project_id, ver_id, ver_id, share_id, author_name, content, status_val, reply_note, handled_by, handled_at, assignee_id, assignee_name, ts, ts),
+                   (project_id, origin_version_id, target_version_id, share_id, author_name, tool_type, color, shape_json, content, content_html, page_label, route_hash, viewport_w, viewport_h, status, reply_note, handled_by, handled_at, assignee_id, assignee_name, extra_snapshots_json, categories_json, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, 'pin', '#165DFF', '{}', ?, '', '微信/IM同步', '', 0, 0, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ?)""",
+                (project_id, ver_id, ver_id, share_id, author_name, content, status_val, reply_note, handled_by, handled_at, assignee_id, assignee_name, categories_json, ts, ts),
             )
             aid = cur.lastrowid
             try:
@@ -1738,13 +1748,25 @@ class AdminRoutesMixin:
                         return True
                     assignee_id = u_row["id"]
                     assignee_name = u_row["display_name"] or u_row["username"]
+            categories_json = (row["categories_json"] if "categories_json" in row.keys() else "[]") or "[]"
+            if "categories" in body:
+                raw_cats = body.get("categories")
+                clean_cats = []
+                if isinstance(raw_cats, list):
+                    seen_c = set()
+                    for c in raw_cats:
+                        cs = str(c).strip()[:20]
+                        if cs and cs not in seen_c and len(clean_cats) < 10:
+                            seen_c.add(cs)
+                            clean_cats.append(cs)
+                categories_json = json.dumps(clean_cats, ensure_ascii=False)
             handled_by = user["display_name"] if new_status in ("in_progress", "resolved", "deferred", "backlog") else ""
             handled_at = now_str() if new_status in ("in_progress", "resolved", "deferred", "backlog") else None
             conn.execute(
                 """UPDATE share_annotations
-                   SET status=?, reply_note=?, internal_note=?, target_version_id=?, assignee_id=?, assignee_name=?, handled_by=?, handled_at=?, updated_at=?
+                   SET status=?, reply_note=?, internal_note=?, target_version_id=?, assignee_id=?, assignee_name=?, categories_json=?, handled_by=?, handled_at=?, updated_at=?
                    WHERE id=?""",
-                (new_status, reply_note, internal_note, target_vid, assignee_id, assignee_name, handled_by, handled_at, now_str(), aid),
+                (new_status, reply_note, internal_note, target_vid, assignee_id, assignee_name, categories_json, handled_by, handled_at, now_str(), aid),
             )
             act = "ANNOTATE_RESOLVE" if new_status == "resolved" and row["status"] != "resolved" else "ANNOTATE_UPDATE"
             status_word = "标记完成" if new_status == "resolved" else ("转为待用户补充" if new_status == "deferred" else ("转为后续迭代" if new_status == "backlog" else ("标记处理中" if new_status == "in_progress" else "更新")))

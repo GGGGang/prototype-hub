@@ -234,6 +234,18 @@ td.wrap{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260p
 .tag.warn{background:var(--color-warning-light);color:var(--color-warning);border-color:#FFD591}
 .tag.defer{background:#FFF7E8;color:#D46B08;border-color:#FFD591}
 .tag.backlog{background:#F5F0FF;color:#722ED1;border-color:#D3ADF7}
+.cat-tag{display:inline-flex;align-items:center;padding:0 6px;height:20px;line-height:20px;border-radius:4px;font-size:11.5px;background:#F2F3F5;color:#4E5969;border:1px solid #E5E6EB;white-space:nowrap}
+.view-seg{display:inline-flex;padding:2px;background:var(--color-bg-2);border-radius:6px;gap:2px;border:1px solid var(--color-border)}
+.view-seg button{border:0;background:transparent;padding:4px 10px;border-radius:4px;font-size:12px;color:var(--color-text-2);cursor:pointer;line-height:1.4}
+.view-seg button.active{background:#fff;color:var(--color-primary);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.anno-groups{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding-bottom:8px}
+.anno-group-card{border:1px solid var(--color-border);border-radius:8px;background:#fff;overflow:hidden;flex-shrink:0}
+.anno-group-head{padding:10px 14px;background:var(--color-bg-canvas);border-bottom:1px solid var(--color-border);display:flex;align-items:center;justify-content:space-between;cursor:pointer;user-select:none}
+.anno-group-head:hover{background:#EEF2F6}
+.anno-group-title{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;color:var(--color-text-1)}
+.anno-group-row{display:flex;align-items:center;gap:10px;padding:9px 14px;border-bottom:1px solid var(--color-border);cursor:pointer;font-size:13px;transition:background .12s}
+.anno-group-row:last-child{border-bottom:0}
+.anno-group-row:hover{background:var(--color-bg-canvas)}
 .tag.off{background:var(--color-danger-light);color:var(--color-danger);border-color:#FFCFCC}
 .status-tabs{display:flex;align-items:center;gap:22px;border-bottom:1px solid var(--color-border);margin-bottom:12px;overflow-x:auto;flex-shrink:0}
 .status-tab{position:relative;border:0;background:transparent;padding:8px 2px 10px;font-size:13px;color:var(--color-text-2);cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;border-radius:0;transition:color .15s}
@@ -786,20 +798,26 @@ input[type=checkbox]{accent-color:var(--color-primary)}
             </div>
             <div class="bar">
               <div class="actions" style="flex:1;min-width:0;flex-wrap:wrap;gap:8px;align-items:center">
-                <input v-model.trim="annoKeyword" placeholder="搜索描述 / 回复 / 内部协同 / 备注人" class="filter-ctrl" style="min-width:240px" @input="annoPage=1">
-                <button v-if="hasAnnoFilter" type="button" class="text-btn" @click="annoKeyword='';annoPage=1">重置</button>
+                <input v-model.trim="annoKeyword" placeholder="搜索描述 / 回复 / 内部协同 / 备注人" class="filter-ctrl" style="min-width:220px" @input="annoPage=1">
+                <el-select v-model="annoCategoryFilter" multiple collapse-tags clearable filterable placeholder="按内部分类筛选" size="small" style="width:185px" @change="annoPage=1">
+                  <el-option label="未归类" value="__uncategorized__"></el-option>
+                  <el-option v-for="c in annoCategoryOptions" :key="c" :label="c" :value="c"></el-option>
+                </el-select>
+                <button v-if="hasAnnoFilter" type="button" class="text-btn" @click="annoKeyword='';annoCategoryFilter=[];annoPage=1">重置</button>
               </div>
               <div style="display:flex;gap:8px;align-items:center">
+                <el-checkbox v-model="annoGroupByCategory" style="margin-right:4px">分类展示</el-checkbox>
                 <button type="button" class="primary" @click="openAnnoCreate">+ 代用户录入</button>
               </div>
             </div>
-            <div class="table-wrap" style="flex:1">
+            <div v-if="!annoGroupByCategory" class="table-wrap" style="flex:1">
               <table>
                 <thead>
                   <tr>
                     <th class="center sticky-left" style="width:64px;min-width:64px">序号</th>
                     <th class="sticky-left-2" style="width:150px;min-width:130px;max-width:160px">项目 / 来源版本</th>
                     <th class="center" style="width:106px;min-width:106px">状态</th>
+                    <th style="min-width:130px">内部分类</th>
                     <th>提出客户</th>
                     <th style="min-width:170px">问题描述</th>
                     <th>处理人</th>
@@ -823,6 +841,12 @@ input[type=checkbox]{accent-color:var(--color-primary)}
                     </td>
                     <td class="center" style="width:106px;min-width:106px">
                       <span class="tag" :class="annoStatusClass(row.status)">{{ annoStatusText(row.status) }}</span>
+                    </td>
+                    <td>
+                      <div v-if="row.categories && row.categories.length" style="display:flex;flex-wrap:wrap;gap:4px;max-width:180px">
+                        <span v-for="cat in row.categories" :key="cat" class="cat-tag">{{ cat }}</span>
+                      </div>
+                      <span v-else class="muted">—</span>
                     </td>
                     <td>{{ row.author_name || '访客' }}</td>
                     <td>
@@ -852,11 +876,96 @@ input[type=checkbox]{accent-color:var(--color-primary)}
                       </div>
                     </td>
                   </tr>
-                  <tr v-if="!filteredAnnotations.length"><td colspan="10" class="empty">暂无客户标注记录</td></tr>
+                  <tr v-if="!filteredAnnotations.length"><td colspan="11" class="empty">暂无客户标注记录</td></tr>
                 </tbody>
               </table>
             </div>
-            <div class="pager-bar">
+            <div v-else class="anno-groups">
+              <div v-if="!annoGroups.length" class="empty">暂无客户标注记录</div>
+              <div v-for="grp in annoGroups" :key="grp.name" class="anno-group-card">
+                <div class="anno-group-head" @click="toggleAnnoGroup(grp.name)">
+                  <div class="anno-group-title">
+                    <i :class="annoCollapsedGroups[grp.name] ? 'el-icon-arrow-right' : 'el-icon-arrow-down'" style="font-size:12px;color:var(--color-text-3)"></i>
+                    <span>{{ grp.name }}</span>
+                    <span class="tag">{{ grp.items.length }} 条</span>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:8px;font-size:12px">
+                    <span v-if="grp.openCount>0" class="tag off">待处理 {{ grp.openCount }}</span>
+                    <span v-else class="muted">无待处理</span>
+                  </div>
+                </div>
+                <div v-show="!annoCollapsedGroups[grp.name]" style="overflow-x:auto">
+                  <table style="margin:0;border:0">
+                    <thead>
+                      <tr>
+                        <th class="center" style="width:64px;min-width:64px">序号</th>
+                        <th style="width:150px;min-width:130px;max-width:160px">项目 / 来源版本</th>
+                        <th class="center" style="width:106px;min-width:106px">状态</th>
+                        <th style="min-width:130px">内部分类</th>
+                        <th>提出客户</th>
+                        <th style="min-width:170px">问题描述</th>
+                        <th>处理人</th>
+                        <th style="min-width:160px">回复客户</th>
+                        <th style="min-width:160px">内部协同</th>
+                        <th>提交时间</th>
+                        <th class="center" style="width:130px;min-width:130px">操作</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr v-for="(row,idx) in grp.items" :key="grp.name+'_'+row.id" class="row-clickable" @click="openAnnoInspect(row)">
+                        <td class="center" style="width:64px;min-width:64px">{{ idx+1 }}</td>
+                        <td style="width:150px;min-width:130px;max-width:160px">
+                          <el-tooltip placement="top" :content="row.project_name + (row.origin_version_label ? ' ' + row.origin_version_label : '') + (row.project_archived ? '（已归档）' : '')">
+                            <div style="display:flex;align-items:center;gap:5px;white-space:nowrap;overflow:hidden">
+                              <span class="cell-ellipsis" style="max-width:96px">{{ row.project_name }}</span>
+                              <small v-if="row.origin_version_label" style="flex-shrink:0">{{ row.origin_version_label }}</small>
+                              <span v-if="row.project_archived" class="tag" style="flex-shrink:0">已归档</span>
+                            </div>
+                          </el-tooltip>
+                        </td>
+                        <td class="center" style="width:106px;min-width:106px">
+                          <span class="tag" :class="annoStatusClass(row.status)">{{ annoStatusText(row.status) }}</span>
+                        </td>
+                        <td>
+                          <div v-if="row.categories && row.categories.length" style="display:flex;flex-wrap:wrap;gap:4px;max-width:180px">
+                            <span v-for="cat in row.categories" :key="cat" class="cat-tag">{{ cat }}</span>
+                          </div>
+                          <span v-else class="muted">—</span>
+                        </td>
+                        <td>{{ row.author_name || '访客' }}</td>
+                        <td>
+                          <el-tooltip v-if="annoContentPreview(row)" placement="top" :content="annoContentPreview(row)">
+                            <span class="cell-ellipsis" style="max-width:210px">{{ annoContentPreview(row) }}</span>
+                          </el-tooltip>
+                          <span v-else class="muted">—</span>
+                        </td>
+                        <td><span v-if="row.assignee_name" class="tag">{{ row.assignee_name }}</span><span v-else class="muted">未指派</span></td>
+                        <td>
+                          <el-tooltip v-if="row.reply_note" placement="top" :content="row.reply_note">
+                            <span class="cell-ellipsis" style="max-width:190px">{{ row.reply_note }}</span>
+                          </el-tooltip>
+                          <span v-else class="muted">—</span>
+                        </td>
+                        <td>
+                          <el-tooltip v-if="annoCollabPreview(row)" placement="top" :content="annoCollabPreview(row)">
+                            <span class="cell-ellipsis" style="max-width:190px">{{ annoCollabPreview(row) }}</span>
+                          </el-tooltip>
+                          <span v-else class="muted">—</span>
+                        </td>
+                        <td>{{ row.created_at }}</td>
+                        <td class="center" style="width:130px;min-width:130px" @click.stop>
+                          <div class="actions" style="flex-wrap:nowrap;gap:10px;justify-content:center">
+                            <button type="button" class="text-btn" @click="openAnnoInspect(row)">处理</button>
+                            <button v-if="!row.project_archived && (user.role==='admin' || row.can_manage)" type="button" class="text-btn danger" @click="deleteAnnotation(row)">删除</button>
+                          </div>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+            <div v-if="!annoGroupByCategory" class="pager-bar">
               <el-pagination
                 background
                 layout="total, sizes, prev, pager, next"
@@ -1212,6 +1321,12 @@ input[type=checkbox]{accent-color:var(--color-primary)}
                 <el-option v-for="u in userOptions" :key="u.id" :label="u.display_name || u.username" :value="u.id"></el-option>
               </el-select>
             </div>
+            <div style="display:flex;align-items:center;gap:8px">
+              <span style="font-size:12.5px;font-weight:500;color:var(--color-text-2);white-space:nowrap">内部分类</span>
+              <el-select v-model="annoCategoriesDraft" multiple filterable allow-create default-first-option clearable size="small" placeholder="仅团队可见，输入分类回车新增（可多选）" :disabled="!!annoInspect.project_archived" style="flex:1">
+                <el-option v-for="c in getProjectAnnoCategories(annoInspect.project_id)" :key="c" :label="c" :value="c"></el-option>
+              </el-select>
+            </div>
             <textarea v-model.trim="annoReplyDraft" rows="6" placeholder="给客户的答复（选填）" :disabled="!!annoInspect.project_archived" style="flex:1;min-height:120px;resize:vertical"></textarea>
             <div v-if="!annoInspect.project_archived" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:4px">
               <div style="display:inline-flex;border:1px solid var(--color-border);border-radius:6px;overflow:hidden;font-size:12px">
@@ -1360,6 +1475,12 @@ input[type=checkbox]{accent-color:var(--color-primary)}
         </div>
         <input v-model.trim="annoCreateForm.reply_note" placeholder="初始处理说明 / 答复（选填）">
       </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <span style="font-size:12.5px;font-weight:500;color:var(--color-text-2);white-space:nowrap">内部分类</span>
+        <el-select v-model="annoCreateForm.categories" multiple filterable allow-create default-first-option clearable size="small" placeholder="仅团队可见，输入分类回车新增（可多选）" style="flex:1">
+          <el-option v-for="c in getProjectAnnoCategories(annoCreateForm.project_id)" :key="c" :label="c" :value="c"></el-option>
+        </el-select>
+      </div>
     </div>
     <div slot="footer" class="dialog-footer">
       <button type="button" @click="annoCreateDialog=false">取消</button>
@@ -1426,8 +1547,8 @@ new Vue({
     projects:[],projectArchiveTab:'active',userOptions:[],projectId:null,versions:[],versionTagFilter:[],versionLabelFilter:[],versionChangelogFilter:'',presetTags:['里程碑','评审定稿','内测','客户演示'],versionPage:1,versionPageSize:10,
     shares:[],shareProjectId:null,shareRecipientFilter:'',shareVersionFilter:[],sharePage:1,sharePageSize:10,logs:[],logProjectFilter:[],logVersionFilter:[],eventFilter:[],logKeyword:'',logPage:1,logPageSize:20,eventNames:names,
     sysLogs:[],sysActionFilter:[],sysLogKeyword:'',sysLogPage:1,sysLogPageSize:20,sysActionNames:sysNames,
-    annotations:[],annoProjectId:null,annoStatusFilter:'',annoKeyword:'',annoPage:1,annoPageSize:20,annoToolNames:{pin:'打点',rect:'框选',arrow:'箭头',brush:'画笔'},annoDialog:false,annoInspect:null,annoRightTab:'reply',annoSnapIndex:0,annoReplyDraft:'',annoStatusDraft:'open',annoAssigneeDraft:'',annoCollabMeta:'',annoReplyText:'',annoReplyHasText:false,annoReplyLoading:false,annoReplySubmitting:false,annoSelectedImg:null,annoLightboxSrc:'',annoLightboxIsSnapshot:false,annoZoom:1,annoPanX:0,annoPanY:0,annoPanning:false,annoPanStart:null,
-    annoCreateDialog:false,annoCreateSubmitting:false,annoCreateForm:{project_id:'',share_id:'',author_name:'',assignee_id:'',status:'open',reply_note:'',snapshots:[],attachments:[]},
+    annotations:[],annoProjectId:null,annoStatusFilter:'',annoCategoryFilter:[],annoGroupByCategory:false,annoCollapsedGroups:{},annoKeyword:'',annoPage:1,annoPageSize:20,annoToolNames:{pin:'打点',rect:'框选',arrow:'箭头',brush:'画笔'},annoDialog:false,annoInspect:null,annoRightTab:'reply',annoSnapIndex:0,annoReplyDraft:'',annoStatusDraft:'open',annoAssigneeDraft:'',annoCategoriesDraft:[],annoCollabMeta:'',annoReplyText:'',annoReplyHasText:false,annoReplyLoading:false,annoReplySubmitting:false,annoSelectedImg:null,annoLightboxSrc:'',annoLightboxIsSnapshot:false,annoZoom:1,annoPanX:0,annoPanY:0,annoPanning:false,annoPanStart:null,
+    annoCreateDialog:false,annoCreateSubmitting:false,annoCreateForm:{project_id:'',share_id:'',author_name:'',assignee_id:'',status:'open',reply_note:'',categories:[],snapshots:[],attachments:[]},
     users:[],userPage:1,userPageSize:10,smtp:{},systemConfig:{default_password:'123456',public_base_url:''},forcePwdDialog:false,forcePwdError:'',forcePwdForm:{oldPassword:'',newPassword:'',confirmPassword:''},showToken:false,apiTokens:[],newTokenName:'',createdTokenPlain:'',showCommand:false,cliDialog:false,cliLabel:'',cliNote:'',dialog:false,dialogType:'',formId:0,form:{},formError:'',file:null,rowId:null,pendingLiveAfterEdit:false,shareVersions:[],
     inviteDialog:false,invite:''
   },
@@ -1465,7 +1586,10 @@ new Vue({
     hasShareFilter(){return !!(this.shareRecipientFilter||(this.shareVersionFilter&&this.shareVersionFilter.length));},
     hasLogFilter(){return !!(this.logKeyword||(this.logProjectFilter&&this.logProjectFilter.length)||(this.logVersionFilter&&this.logVersionFilter.length)||(this.eventFilter&&this.eventFilter.length));},
     hasSysLogFilter(){return !!(this.sysLogKeyword||(this.sysActionFilter&&this.sysActionFilter.length));},
-    hasAnnoFilter(){return !!this.annoKeyword;},
+    hasAnnoFilter(){return !!(this.annoKeyword||(this.annoCategoryFilter&&this.annoCategoryFilter.length));},
+    annoCategoryOptions(){
+      return this.getProjectAnnoCategories(this.annoProjectId);
+    },
     project(){return this.projects.find(row=>row.id===this.projectId);},
     latestVersionInfo(){
       const latest=this.versions[0];
@@ -1605,14 +1729,37 @@ new Vue({
       return c;
     },
     filteredAnnotations(){
+      const cf=this.annoCategoryFilter||[];
       return this.annoBaseList
         .filter(row=>!this.annoStatusFilter || row.status===this.annoStatusFilter)
+        .filter(row=>{
+          if(!cf.length)return true;
+          const cats=Array.isArray(row.categories)?row.categories:[];
+          if(!cats.length)return cf.includes('__uncategorized__');
+          return cats.some(c=>cf.includes(c));
+        })
         .slice()
         .sort((a,b)=>{
           const ta=a.created_at||'',tb=b.created_at||'';
           if(tb!==ta)return tb.localeCompare(ta);
           return (b.id||0)-(a.id||0);
         });
+    },
+    annoGroups(){
+      const map={};
+      this.filteredAnnotations.forEach(row=>{
+        const cats=Array.isArray(row.categories)&&row.categories.length?row.categories:['未归类'];
+        cats.forEach(c=>{
+          if(!map[c])map[c]={name:c,items:[],openCount:0};
+          map[c].items.push(row);
+          if(row.status==='open')map[c].openCount++;
+        });
+      });
+      return Object.values(map).sort((a,b)=>{
+        if(a.name==='未归类')return 1;
+        if(b.name==='未归类')return -1;
+        return b.items.length-a.items.length;
+      });
     },
     pagedAnnotations(){
       const start=(this.annoPage-1)*this.annoPageSize;
@@ -1948,7 +2095,7 @@ new Vue({
     },
     selectShareProject(id){this.shareProjectId=id;this.shareVersionFilter=[];this.sharePage=1;this.syncRoute(false);},
     shareCountByProject(pid){return this.shares.filter(s=>s.project_id===pid).length;},
-    selectAnnoProject(id){this.annoProjectId=id;this.annoPage=1;this.syncRoute(false);},
+    selectAnnoProject(id){this.annoProjectId=id;this.annoCategoryFilter=[];this.annoPage=1;this.syncRoute(false);},
     annoCountByProject(pid){return this.annotations.filter(a=>a.project_id===pid).length;},
     async loadProjects(){
       const [projRes,optRes]=await Promise.all([this.api('/api/projects'),this.api('/api/users/options').catch(()=>({items:[]}))]);
@@ -2266,6 +2413,17 @@ new Vue({
       if(txt)return hasImg?txt+' [图片]':txt;
       return hasImg?'[图片]':'';
     },
+    getProjectAnnoCategories(pid){
+      const s=new Set();
+      (this.annotations||[]).forEach(r=>{
+        if(pid!==null && pid!=='' && pid!==undefined && r.project_id!==pid)return;
+        if(Array.isArray(r.categories))r.categories.forEach(c=>{if(c)s.add(c);});
+      });
+      return Array.from(s);
+    },
+    toggleAnnoGroup(name){
+      this.$set(this.annoCollapsedGroups,name,!this.annoCollapsedGroups[name]);
+    },
     openAnnoInspect(row){
       this.annoInspect=row;
       this.annoRightTab='reply';
@@ -2273,6 +2431,7 @@ new Vue({
       this.annoReplyDraft=row.reply_note||'';
       this.annoStatusDraft=row.status||'open';
       this.annoAssigneeDraft=row.assignee_id || (this.user ? this.user.id : '');
+      this.annoCategoriesDraft=Array.isArray(row.categories)?row.categories.slice():[];
       this.annoReplyText='';
       this.annoReplyHasText=false;
       this.annoCollabMeta='';
@@ -2300,6 +2459,7 @@ new Vue({
         assignee_id:this.user ? this.user.id : '',
         status:'open',
         reply_note:'',
+        categories:[],
         snapshots:[],
         attachments:[]
       };
@@ -2383,6 +2543,7 @@ new Vue({
           assignee_id:f.assignee_id,
           status:f.status,
           reply_note:f.reply_note,
+          categories:f.categories||[],
           content,
           content_html,
           snapshots:f.snapshots,
@@ -2621,7 +2782,7 @@ new Vue({
     saveAnnoInspect(nextStatus){
       if(!this.annoAssigneeDraft){return this.toastError('请选择处理人');}
       return this.action(async()=>{
-        await this.api('/api/annotations/'+this.annoInspect.id,'PUT',{status:nextStatus,reply_note:this.annoReplyDraft,assignee_id:this.annoAssigneeDraft||null});
+        await this.api('/api/annotations/'+this.annoInspect.id,'PUT',{status:nextStatus,reply_note:this.annoReplyDraft,assignee_id:this.annoAssigneeDraft||null,categories:this.annoCategoriesDraft||[]});
         this.toastSuccess(nextStatus==='resolved'?'已标记为完成':(nextStatus==='deferred'?'已转为待用户补充':(nextStatus==='backlog'?'已转为后续迭代':(nextStatus==='in_progress'?'已标记为处理中':'已更新标注状态'))));
         this.annoDialog=false;
         await this.refresh();
